@@ -390,7 +390,7 @@ canvas{
       </div>
       <div class="pvp-controls" id="pvp-controls">
         <button class="btn btn-pvp" id="create-room-btn">➕ Criar Sala (até 4P)</button>
-        <input type="text" class="pvp-input" id="join-code-input" maxlength="6" placeholder="CÓDIGO">
+        <input type="text" class="pvp-input" id="join-code-input" maxlength="5" placeholder="CÓDIGO">
         <button class="btn" id="join-room-btn">🔗 Entrar</button>
       </div>
       <div class="pvp-controls" id="pvp-lobby" style="display:none">
@@ -1311,6 +1311,10 @@ function createRoom(){
     setPvpStatus('Sala '+code+' criada! Passe o código para até 3 amigos.','#4ade80');
   });
   peer.on('connection',conn=>{
+    if(!G.over){
+      conn.on('open',()=>{conn.send({t:'in_progress'});setTimeout(()=>conn.close(),200)});
+      return;
+    }
     if(NET.roster.length>=4){
       conn.on('open',()=>{conn.send({t:'full'});setTimeout(()=>conn.close(),200)});
       return;
@@ -1351,7 +1355,7 @@ function setupHostConn(conn,slot){
       syncRosterToGuests();
       tryStartOnlineMatch();
     }else if(msg.t==='inp'&&!G.over){
-      const pl=G.players[slot];
+      const pl=getPlayer(slot);
       if(!pl||pl.eliminated)return;
       if(msg.jx!==undefined){NET.inputs[slot]={x:clamp(msg.jx,-1,1),y:clamp(msg.jy,-1,1)}}
       if(msg.move!==undefined)useMoveForPlayer(slot,msg.move);
@@ -1359,15 +1363,20 @@ function setupHostConn(conn,slot){
       if(msg.swap!==undefined)swapTo(slot,msg.swap);
       if(msg.cycle)cyclePlayerSlot(slot);
       if(msg.target)cycleTargetForPlayer(slot);
+      if(msg.targetSlot!==undefined){
+        const tgtPl=getPlayer(msg.targetSlot);
+        if(tgtPl&&!tgtPl.eliminated&&msg.targetSlot!==slot)pl.targetSlot=msg.targetSlot;
+      }
     }
   });
   conn.on('close',()=>{
     NET.conns.delete(conn.peer);
     delete NET.inputs[slot];
     NET.roster=NET.roster.filter(r=>r.slot!==slot);
-    if(!G.over&&G.players[slot]){
-      G.players[slot].team.forEach(p=>p.hp=0);
-      G.players[slot].eliminated=true;
+    const pl=getPlayer(slot);
+    if(!G.over&&pl){
+      pl.team.forEach(p=>p.hp=0);
+      pl.eliminated=true;
       checkBattleWinner();
     }
     syncRosterToGuests();
@@ -1378,7 +1387,7 @@ function setupHostConn(conn,slot){
 function joinRoom(){
   if(typeof Peer==='undefined'){setPvpStatus('Erro: biblioteca PeerJS não carregou.','#f87171');return}
   const code=$('join-code-input').value.trim().toUpperCase();
-  if(code.length<4){setPvpStatus('Digite o código de 5 letras da sala.','#fbbf24');return}
+  if(code.length<5){setPvpStatus('Digite o código de 5 letras da sala.','#fbbf24');return}
   leaveRoom(true);
   NET.role='guest';NET.roomCode=code;
   setPvpStatus('Conectando à sala '+code+'...','#fbbf24');
@@ -1400,7 +1409,10 @@ function joinRoom(){
 function setupGuestConn(conn){
   conn.on('data',msg=>{
     if(!msg||typeof msg!=='object')return;
-    if(msg.t==='full'){
+    if(msg.t==='in_progress'){
+      alert('A partida já está em andamento. Aguarde terminar.');
+      leaveRoom(false);
+    }else if(msg.t==='full'){
       alert('A sala já está cheia (máximo 4 jogadores).');
       leaveRoom(false);
     }else if(msg.t==='welcome'){
@@ -1433,6 +1445,9 @@ function setupGuestConn(conn){
     if(!G.over){
       alert('O líder da sala encerrou a conexão.');
       toBuilder();
+    }else{
+      $('modal-again').style.display='none';
+      $('end-desc').textContent='O líder da sala encerrou a conexão.';
     }
     leaveRoom(true);
     setPvpStatus('Conexão encerrada.','#fca5a5');
@@ -2158,7 +2173,7 @@ function step(dt){
     NET.lastSync+=dt;
     if(NET.lastSync>=0.032){
       NET.lastSync=0;
-      const packInst=x=>({id:x.data.id,hp:x.hp,mhp:x.maxHp,st:x.stamina,mst:x.maxStamina,cd:x.cooldowns,s:x.status,cf:x.confusedTimer>0?1:0,sn:x.stunTimer>0?1:0,iv:x.invulnTimer>0?1:0,ds:x.dashTimer>0?1:0});
+      const packInst=x=>({id:x.data.id,hp:x.hp,mhp:x.maxHp,st:x.stamina,mst:x.maxStamina,cd:x.cooldowns,s:x.status,cf:x.confusedTimer>0?1:0,sn:x.stunTimer>0?1:0,iv:x.invulnTimer>0?1:0,ds:x.dashTimer>0?1:0,bf:x.buffTimer>0?1:0});
       const packPlayer=pl=>({
         slot:pl.slot,
         ai:pl.activeIdx,
@@ -2194,7 +2209,7 @@ function applyHostSnapshot(s){
         inst.hp=r.hp;inst.maxHp=r.mhp;inst.stamina=r.st;inst.maxStamina=r.mst;
         inst.cooldowns=r.cd;inst.status=r.s;
         inst.confusedTimer=r.cf?0.1:0;inst.stunTimer=r.sn?0.1:0;
-        inst.invulnTimer=r.iv?0.1:0;inst.dashTimer=r.ds?0.1:0;
+        inst.invulnTimer=r.iv?0.1:0;inst.dashTimer=r.ds?0.1:0;inst.buffTimer=r.bf?0.1:0;
       }
     });
     const ent=pl.ent,re=rp.en,inst=activePoke(pl);
@@ -2757,6 +2772,7 @@ function buildHudBoxes(){
 }
 
 function buildMoves(p,e){
+  G.hoveredMove=-1;
   for(let i=0;i<4;i++){delete EC['mv-'+i];delete EC['cd-'+i]}
   $('moves-panel').innerHTML=p.moves.map((m,i)=>{
     const x=m.kind==='heal'||m.kind==='buff'||!e?1:combatMult(m.type,e.data.types);
@@ -2780,24 +2796,30 @@ const pill=(i,idx,act,sw)=>`<div class="dot-pill${idx===act?' active':''}${i.hp<
 
 function hud(){
   const me=myPlayer(),p=myPoke();
-  if(!me||!p)return;
+  if(!me)return;
   const tgt=resolveTarget(me),e=activePoke(tgt);
 
-  const key=p.data.id+'-'+(e?e.data.id:0);
-  if(key!==G.pairKey){G.pairKey=key;buildMoves(p,e)}
+  if(p){
+    const key=p.data.id+'-'+(e?e.data.id:0);
+    if(key!==G.pairKey){G.pairKey=key;buildMoves(p,e)}
+  }else if(G.pairKey!=='eliminated'){
+    G.pairKey='eliminated';
+    G.hoveredMove=-1;
+    $('moves-panel').innerHTML='<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:14px;font-weight:700">💀 Você foi eliminado — assistindo à batalha</div>';
+  }
 
   for(const pl of G.players){
-    const s=pl.slot,inst=activePoke(pl);
+    const s=pl.slot,inst=activePoke(pl)||pl.team[pl.activeIdx]||pl.team[0];
     if(!inst)continue;
-    const L=inst.data.isLegendary,pct=Math.max(0,inst.hp/inst.maxHp*100);
-    const isTgt=tgt&&tgt.slot===s&&s!==G.mySlot;
+    const L=inst.data.isLegendary,pct=pl.eliminated?0:Math.max(0,inst.hp/inst.maxHp*100);
+    const isTgt=tgt&&tgt.slot===s&&s!==G.mySlot&&!pl.eliminated;
     setC(`hud-box-${s}`,'hud-box'+(L?' legendary-hud':'')+(isTgt?' targeted-hud':'')+(pl.eliminated?' eliminated-hud':''));
-    const tags=(inst.status?`<span class="st-tag">[${inst.status}]</span>`:'')+(inst.confusedTimer>0?'<span class="st-tag" style="color:#fde047">[CNF]</span>':'');
+    const tags=(!pl.eliminated&&inst.status?`<span class="st-tag">[${inst.status}]</span>`:'')+(!pl.eliminated&&inst.confusedTimer>0?'<span class="st-tag" style="color:#fde047">[CNF]</span>':'');
     const badge=`<span class="p-tag" style="background:${pl.color}">${pl.name}</span>`;
     setH(`hud-name-${s}`,badge+(L?'★ ':'')+inst.data.name+tags);
-    setT(`hud-hp-text-${s}`,`HP ${Math.ceil(inst.hp)}/${inst.maxHp}`);
+    setT(`hud-hp-text-${s}`,pl.eliminated?'ELIMINADO':`HP ${Math.ceil(inst.hp)}/${inst.maxHp}`);
     setW(`hud-hp-bar-${s}`,pct,pct>50?'var(--green)':pct>25?'var(--yellow)':'var(--red)');
-    setW(`hud-st-bar-${s}`,inst.stamina/inst.maxStamina*100);
+    setW(`hud-st-bar-${s}`,pl.eliminated?0:inst.stamina/inst.maxStamina*100);
   }
 
   const bk=G.players.map(pl=>pl.slot+':'+pl.team.map(x=>x.data.id+(x.hp>0?'a':'f')).join()+pl.activeIdx).join('|');
@@ -2808,10 +2830,12 @@ function hud(){
       if(bEl)bEl.innerHTML=pl.team.map((x,i)=>pill(x,i,pl.activeIdx,pl.slot===G.mySlot?1:0)).join('');
     }
   }
-  for(let i=0;i<4;i++){
-    const m=p.moves[i],c=p.cooldowns[i];
-    setW('cd-'+i,c>0?c/m.cd*100:0);
-    setC('mv-'+i,'move-btn'+(c>0||p.stamina<m.st?' on-cd':''));
+  if(p){
+    for(let i=0;i<4;i++){
+      const m=p.moves[i],c=p.cooldowns[i];
+      setW('cd-'+i,c>0?c/m.cd*100:0);
+      setC('mv-'+i,'move-btn'+(c>0||p.stamina<m.st?' on-cd':''));
+    }
   }
 }
 
@@ -2853,7 +2877,7 @@ function bindInput(sig){
       const me=myPlayer(),tPl=getPlayer(+d.tgt);
       if(me&&tPl&&!tPl.eliminated){
         me.targetSlot=+d.tgt;
-        if(NET.active&&NET.role==='guest')NET.guestConn?.send({t:'inp',target:1});
+        if(NET.active&&NET.role==='guest')NET.guestConn?.send({t:'inp',targetSlot:+d.tgt});
       }
     }else if(d.act)ACT[d.act]();
   },o);
@@ -3009,9 +3033,11 @@ function requestRematch(){
 }
 
 function toBuilder(){
+  const wasInProgress=!G.over&&NET.active;
   G.over=true;stop();
   NET.active=false;
-  updateLobbyUI();
+  if(wasInProgress)leaveRoom(false);
+  else updateLobbyUI();
   showBattleScreen(false);
 }
 
@@ -3063,6 +3089,13 @@ function randomTeam(withLeg){
   if(!norm.length)return;
   selectedTeam=withLeg?[legs[Math.floor(Math.random()*legs.length)]]:[];
   while(selectedTeam.length<3){const c=norm[Math.floor(Math.random()*norm.length)];if(!selectedTeam.includes(c))selectedTeam.push(c)}
+  if(NET.role){
+    const me=NET.roster.find(r=>r.slot===NET.mySlot);
+    if(me&&me.ready){
+      if(NET.role==='host'){me.ready=false;syncRosterToGuests()}
+      else NET.guestConn?.send({t:'unready'});
+    }
+  }
   renderSlots();markSelected();
 }
 
@@ -3101,7 +3134,7 @@ function toggleMute(){
     const b=$('copy-code-btn');b.textContent='✔ Copiado!';setTimeout(()=>b.textContent='📋 Copiar',1500);
   });
 
-  const unlockBgm=()=>{if(!muted)BGM.setMode($('battle-screen').style.display==='flex'?'battle':'lobby')};
+  const unlockBgm=()=>{if(!muted){ensureAudio();BGM.setMode($('battle-screen').style.display==='flex'?'battle':'lobby')}};
   ['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,unlockBgm,{once:true}));
   renderSlots();renderDex();
 })();
