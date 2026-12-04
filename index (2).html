@@ -1,0 +1,2030 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Pokémon Action Arena 3v3 — Gen 1 a 4 &amp; PvP Online</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{
+  --bg:#0b0f19;
+  --surface:#121929;
+  --surface-2:#192338;
+  --border:#283655;
+  --accent:#ffcb05;
+  --blue:#38bdf8;
+  --text:#f8fafc;
+  --muted:#94a3b8;
+  --green:#22c55e;
+  --yellow:#eab308;
+  --red:#ef4444;
+}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{
+  font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding:8px;
+  overflow-x:hidden;
+}
+
+button{cursor:pointer;border:none;border-radius:10px;font-family:inherit;font-weight:700;transition:transform .1s,filter .15s}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.btn{background:var(--surface-2);color:var(--text);border:1px solid var(--border);padding:8px 14px;font-size:.85rem}
+.btn:hover{filter:brightness(1.15)}
+.btn-primary{background:var(--accent);color:#0f172a;padding:10px 18px;font-size:.9rem;font-weight:800}
+.btn-pvp{background:#2563eb;color:#fff;padding:9px 15px;font-size:.86rem}
+
+/* ================= TELA 1: LOBBY / SELEÇÃO DE TIME (LIMPO) ================= */
+#lobby-screen{
+  width:100%;
+  max-width:1040px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  padding-top:4px;
+}
+.topbar{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:10px 16px;
+}
+.brand{font-weight:900;font-size:1.05rem;letter-spacing:.4px}
+.brand span{color:var(--accent)}
+
+.card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:12px 14px;
+}
+.team-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:12px;
+}
+.slots{display:flex;gap:8px;flex-wrap:wrap}
+.slot{
+  width:148px;height:64px;
+  background:var(--bg);
+  border:1.5px dashed var(--border);
+  border-radius:10px;
+  display:flex;align-items:center;gap:8px;padding:4px 8px;position:relative;
+}
+.slot.filled{border-style:solid;border-color:var(--accent)}
+.slot.legendary-slot{border-color:#fbbf24}
+.slot img{width:44px;height:44px;image-rendering:pixelated}
+.slot-info{font-size:.78rem;line-height:1.25;overflow:hidden}
+.slot-remove{
+  position:absolute;top:4px;right:5px;background:var(--red);color:#fff;
+  width:17px;height:17px;border-radius:50%;font-size:11px;line-height:17px;text-align:center;padding:0;
+}
+
+.pvp-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  border-color:#1d4ed8;
+}
+.pvp-status{font-size:.82rem;color:#93c5fd;font-weight:600}
+.pvp-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pvp-input{
+  background:var(--bg);color:var(--text);border:1px solid #3b82f6;border-radius:8px;
+  padding:8px 10px;font-size:.88rem;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;
+  width:118px;user-select:text;-webkit-user-select:text;outline:none;
+}
+.room-badge{
+  background:var(--bg);border:1px solid var(--accent);color:var(--accent);
+  padding:6px 12px;border-radius:8px;font-weight:900;font-size:.92rem;letter-spacing:1.5px;
+}
+
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.filters input,.filters select{
+  background:var(--surface);color:var(--text);border:1px solid var(--border);
+  border-radius:8px;padding:8px 12px;font-size:.86rem;font-family:inherit;outline:none;
+}
+.filters input{flex:1;min-width:180px;user-select:text;-webkit-user-select:text}
+
+.dex-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(136px,1fr));
+  gap:8px;
+  max-height:54vh;
+  overflow-y:auto;
+  padding-right:4px;
+}
+.poke-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  padding:8px 6px;text-align:center;cursor:pointer;position:relative;transition:border-color .12s,transform .1s;
+}
+.poke-card:hover{border-color:var(--blue);transform:translateY(-2px)}
+.poke-card.selected{border-color:var(--accent);background:#1c2842}
+.poke-card.legendary{border-color:rgba(245,158,11,.6)}
+.leg-badge{position:absolute;top:5px;right:5px;background:#f59e0b;color:#0f172a;font-size:.58rem;font-weight:900;padding:1px 4px;border-radius:4px}
+.dex-num{position:absolute;top:5px;left:6px;font-size:.66rem;color:var(--muted);font-weight:700}
+.poke-card img{width:60px;height:60px;image-rendering:pixelated;margin:3px auto}
+.poke-name{font-weight:700;font-size:.84rem;margin-bottom:4px}
+.types{display:flex;justify-content:center;gap:4px;margin-bottom:4px}
+.type-badge{font-size:.62rem;font-weight:800;padding:2px 6px;border-radius:4px;text-transform:uppercase;color:#fff}
+.mini-stats{font-size:.68rem;color:var(--muted)}
+
+/* ================= TELA 2: MODO BATALHA (DUAL-SCREEN LIMPO) ================= */
+#battle-screen{
+  display:none;
+  width:100%;
+  max-width:960px;
+  flex-direction:column;
+  gap:8px;
+}
+
+/* TELA SUPERIOR: APENAS CAMPO DE BATALHA + HP, STAMINA E NOME */
+.top-screen{
+  position:relative;
+  width:100%;
+  background:#112218;
+  border:2px solid var(--border);
+  border-radius:14px;
+  overflow:hidden;
+}
+.battle-hud{
+  position:absolute;
+  top:10px;left:10px;right:10px;
+  z-index:10;
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  pointer-events:none;
+}
+.hud-box{
+  width:46%;
+  max-width:340px;
+  background:rgba(11,15,25,.84);
+  backdrop-filter:blur(4px);
+  border:1px solid rgba(255,255,255,.14);
+  border-radius:10px;
+  padding:7px 10px;
+  pointer-events:auto;
+}
+.hud-box.legendary-hud{border-color:#fbbf24}
+.hud-header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  font-size:.86rem;
+  font-weight:800;
+  margin-bottom:4px;
+}
+.st-tag{color:#f472b6;font-size:.74rem;margin-left:4px}
+.hp-val{font-size:.76rem;color:var(--muted);font-weight:700}
+.bar-bg{
+  width:100%;height:8px;background:#070a12;border-radius:99px;overflow:hidden;margin-bottom:4px;
+}
+.bar-bg.stamina{height:5px;margin-bottom:5px}
+.bar-fill{height:100%;transition:width .1s linear;border-radius:99px}
+
+.team-dots{
+  display:flex;
+  gap:6px;
+  align-items:center;
+  flex-wrap:wrap;
+}
+.dot-pill{
+  font-size:.68rem;
+  font-weight:700;
+  padding:2px 7px;
+  border-radius:99px;
+  background:var(--surface-2);
+  border:1px solid var(--border);
+  color:var(--muted);
+  cursor:pointer;
+}
+.dot-pill.active{border-color:var(--accent);color:var(--text)}
+.dot-pill.fainted{opacity:.35;text-decoration:line-through;cursor:not-allowed}
+
+canvas{
+  display:block;
+  width:100%;
+  height:auto;
+  aspect-ratio:16/9;
+  max-height:58vh;
+  touch-action:none;
+}
+
+/* ANALÓGICO VIRTUAL LIMPO NO CANTO DA ARENA (MOBILE) */
+.touch-overlay{display:none;position:absolute;inset:0;pointer-events:none}
+@media (pointer:coarse),(max-width:860px){
+  .touch-overlay{display:block}
+}
+#joy-zone{
+  position:absolute;left:14px;bottom:14px;width:120px;height:120px;border-radius:50%;
+  background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.22);pointer-events:auto;touch-action:none;
+}
+#joy-knob{
+  position:absolute;left:calc(50% - 20px);top:calc(50% - 20px);width:40px;height:40px;border-radius:50%;
+  background:rgba(255,203,5,.8);border:2px solid #fff;pointer-events:none;
+}
+
+/* TELA INFERIOR (ONDE SERIAM AS TECLAS DO DS): ATAQUES DOS POKÉMON */
+.bottom-ds-pad{
+  background:var(--surface);
+  border:2px solid var(--border);
+  border-radius:14px;
+  padding:10px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.moves-grid{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:8px;
+}
+.move-btn{
+  background:var(--surface-2);
+  border:2px solid var(--border);
+  border-radius:12px;
+  padding:12px 14px;
+  text-align:left;
+  color:var(--text);
+  position:relative;
+  overflow:hidden;
+  touch-action:none;
+}
+.move-btn.on-cd{opacity:.55}
+.move-btn>div{position:relative;z-index:2}
+.cd-bar{
+  position:absolute;left:0;top:0;bottom:0;width:0;
+  background:rgba(7,10,18,.68);
+  border-right:2px solid var(--accent);
+  pointer-events:none;z-index:1;
+}
+.move-top{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:5px;
+}
+.move-name{font-weight:800;font-size:.95rem}
+.move-key{
+  background:rgba(0,0,0,.45);color:var(--accent);font-size:.72rem;font-weight:800;
+  padding:2px 6px;border-radius:5px;
+}
+.move-bottom{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  font-size:.74rem;
+  color:#e2e8f0;
+  font-weight:700;
+}
+.eff-tag{
+  padding:1px 6px;border-radius:4px;font-size:.68rem;font-weight:800;background:rgba(0,0,0,.45);
+}
+.eff-super{color:#4ade80}
+.eff-weak{color:#fca5a5}
+.eff-immune{color:#cbd5e1}
+
+.ds-actions-row{
+  display:grid;
+  grid-template-columns:1fr 1fr auto auto;
+  gap:8px;
+}
+.action-pad{
+  background:var(--surface-2);
+  border:1.5px solid var(--border);
+  color:var(--text);
+  padding:9px 12px;
+  border-radius:10px;
+  font-size:.82rem;
+  font-weight:800;
+  touch-action:none;
+}
+.action-pad.dash{border-color:var(--blue)}
+.action-pad.swap{border-color:var(--accent)}
+
+/* MODAL FIM DE BATALHA */
+#end-modal{display:none;position:fixed;inset:0;background:rgba(7,10,18,.86);z-index:50;align-items:center;justify-content:center;padding:16px}
+.modal-box{background:var(--surface);border:1.5px solid var(--accent);border-radius:14px;padding:24px;max-width:400px;width:100%;text-align:center}
+.modal-box h2{font-size:1.55rem;margin-bottom:8px;color:var(--accent)}
+.modal-box p{color:var(--muted);margin-bottom:18px;font-size:.9rem}
+</style>
+</head>
+<body>
+
+<!-- ==================== TELA 1: SELEÇÃO DE TIME & PVP ==================== -->
+<section id="lobby-screen">
+  <div class="topbar">
+    <div class="brand">⚡ POKÉMON <span>ACTION ARENA</span> 3v3</div>
+    <button class="btn" id="mute-btn">🔊 Som: ON</button>
+  </div>
+
+  <div class="card team-row">
+    <div>
+      <div style="font-weight:700;margin-bottom:6px;font-size:.86rem;color:var(--muted)">Seu Time (3 Pokémon):</div>
+      <div class="slots" id="team-slots"></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="rnd-btn">🎲 Aleatório</button>
+      <button class="btn" id="rndleg-btn">👑 c/ Lendário</button>
+      <button class="btn btn-primary" id="start-btn" disabled>⚔️ Jogar vs CPU</button>
+    </div>
+  </div>
+
+  <div class="card pvp-row">
+    <div>
+      <div style="font-weight:800;font-size:.88rem;margin-bottom:2px">🌐 PvP Online por Código</div>
+      <div class="pvp-status" id="pvp-status">Escolha 3 Pokémon e crie uma sala ou digite o código do seu amigo.</div>
+    </div>
+    <div class="pvp-controls" id="pvp-controls">
+      <button class="btn btn-pvp" id="create-room-btn">➕ Criar Sala</button>
+      <input type="text" class="pvp-input" id="join-code-input" maxlength="6" placeholder="CÓDIGO">
+      <button class="btn" id="join-room-btn">🔗 Entrar</button>
+    </div>
+    <div class="pvp-controls" id="pvp-lobby" style="display:none">
+      <span class="room-badge" id="room-code-display">SALA: -----</span>
+      <button class="btn" id="copy-code-btn">📋 Copiar</button>
+      <button class="btn btn-primary" id="pvp-ready-btn" disabled>✅ Pronto!</button>
+      <button class="btn" id="leave-room-btn">✕ Sair</button>
+    </div>
+  </div>
+
+  <div class="filters">
+    <input type="text" id="search-input" placeholder="Buscar Pokémon por nome ou nº (#001 a #493)...">
+    <select id="gen-filter">
+      <option value="all">Todas Gerações (493)</option>
+      <option value="1">1ª Gen — Kanto (#001-#151)</option>
+      <option value="2">2ª Gen — Johto (#152-#251)</option>
+      <option value="3">3ª Gen — Hoenn (#252-#386)</option>
+      <option value="4">4ª Gen — Sinnoh (#387-#493)</option>
+      <option value="leg">★ Lendários &amp; Míticos</option>
+    </select>
+    <select id="type-filter"><option value="all">Todos os Tipos</option></select>
+  </div>
+
+  <div class="dex-grid" id="dex-grid"></div>
+</section>
+
+<!-- ==================== TELA 2: BATALHA (TELA SUPERIOR + TECLAS DS) ==================== -->
+<section id="battle-screen">
+  <!-- TELA SUPERIOR: APENAS CAMPO DE BATALHA + HP, STAMINA E NOME -->
+  <div class="top-screen">
+    <div class="battle-hud">
+      <!-- JOGADOR -->
+      <div class="hud-box" id="p-hud">
+        <div class="hud-header">
+          <span id="p-name">---</span>
+          <span class="hp-val" id="p-hp-text">100/100</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" id="p-hp-bar" style="width:100%"></div></div>
+        <div class="bar-bg stamina"><div class="bar-fill" id="p-st-bar" style="width:100%;background:var(--blue)"></div></div>
+        <div class="team-dots" id="p-bench"></div>
+      </div>
+
+      <!-- ADVERSÁRIO -->
+      <div class="hud-box" id="e-hud">
+        <div class="hud-header">
+          <span id="e-name">---</span>
+          <span class="hp-val" id="e-hp-text">100/100</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" id="e-hp-bar" style="width:100%"></div></div>
+        <div class="bar-bg stamina"><div class="bar-fill" id="e-st-bar" style="width:100%;background:var(--blue)"></div></div>
+        <div class="team-dots" id="e-bench"></div>
+      </div>
+    </div>
+
+    <canvas id="arena" width="960" height="540"></canvas>
+
+    <!-- ANALÓGICO MULTI-TOUCH NO CELULAR -->
+    <div class="touch-overlay">
+      <div id="joy-zone"><div id="joy-knob"></div></div>
+    </div>
+  </div>
+
+  <!-- TELA INFERIOR (ONDE SERIAM AS TECLAS DO DS): ATAQUES DOS POKÉMON -->
+  <div class="bottom-ds-pad">
+    <div class="moves-grid" id="moves-panel"></div>
+    <div class="ds-actions-row">
+      <button class="action-pad dash" data-act="dash">💨 Dash [Espaço]</button>
+      <button class="action-pad swap" data-act="swap">🔄 Trocar Pokémon [Q]</button>
+      <button class="action-pad" id="mute-battle-btn">🔊</button>
+      <button class="action-pad" id="back-btn">↩ Sair</button>
+    </div>
+  </div>
+</section>
+
+<!-- MODAL FIM DE BATALHA -->
+<div id="end-modal">
+  <div class="modal-box">
+    <h2 id="end-title">VITÓRIA!</h2>
+    <p id="end-desc"></p>
+    <div style="display:flex;gap:10px;justify-content:center">
+      <button class="btn" id="modal-builder">Voltar ao Lobby</button>
+      <button class="btn btn-primary" id="modal-again">⚔️ Revanche</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== POKÉDEX (493 POKÉMON — GEN 1 A 4) ===================== -->
+<script id="dex-data">
+const RAW_DEX = [
+  [1, "Bulbasaur", ["grass", "poison"], [45, 49, 49, 65, 65, 45]],
+  [2, "Ivysaur", ["grass", "poison"], [60, 62, 63, 80, 80, 60]],
+  [3, "Venusaur", ["grass", "poison"], [80, 82, 83, 100, 100, 80]],
+  [4, "Charmander", ["fire"], [39, 52, 43, 60, 50, 65]],
+  [5, "Charmeleon", ["fire"], [58, 64, 58, 80, 65, 80]],
+  [6, "Charizard", ["fire", "flying"], [78, 84, 78, 109, 85, 100]],
+  [7, "Squirtle", ["water"], [44, 48, 65, 50, 64, 43]],
+  [8, "Wartortle", ["water"], [59, 63, 80, 65, 80, 58]],
+  [9, "Blastoise", ["water"], [79, 83, 100, 85, 105, 78]],
+  [10, "Caterpie", ["bug"], [45, 30, 35, 20, 20, 45]],
+  [11, "Metapod", ["bug"], [50, 20, 55, 25, 25, 30]],
+  [12, "Butterfree", ["bug", "flying"], [60, 45, 50, 90, 80, 70]],
+  [13, "Weedle", ["bug", "poison"], [40, 35, 30, 20, 20, 50]],
+  [14, "Kakuna", ["bug", "poison"], [45, 25, 50, 25, 25, 35]],
+  [15, "Beedrill", ["bug", "poison"], [65, 90, 40, 45, 80, 75]],
+  [16, "Pidgey", ["normal", "flying"], [40, 45, 40, 35, 35, 56]],
+  [17, "Pidgeotto", ["normal", "flying"], [63, 60, 55, 50, 50, 71]],
+  [18, "Pidgeot", ["normal", "flying"], [83, 80, 75, 70, 70, 101]],
+  [19, "Rattata", ["normal"], [30, 56, 35, 25, 35, 72]],
+  [20, "Raticate", ["normal"], [55, 81, 60, 50, 70, 97]],
+  [21, "Spearow", ["normal", "flying"], [40, 60, 30, 31, 31, 70]],
+  [22, "Fearow", ["normal", "flying"], [65, 90, 65, 61, 61, 100]],
+  [23, "Ekans", ["poison"], [35, 60, 44, 40, 54, 55]],
+  [24, "Arbok", ["poison"], [60, 95, 69, 65, 79, 80]],
+  [25, "Pikachu", ["electric"], [35, 55, 40, 50, 50, 90]],
+  [26, "Raichu", ["electric"], [60, 90, 55, 90, 80, 110]],
+  [27, "Sandshrew", ["ground"], [50, 75, 85, 20, 30, 40]],
+  [28, "Sandslash", ["ground"], [75, 100, 110, 45, 55, 65]],
+  [29, "Nidoran♀", ["poison"], [55, 47, 52, 40, 40, 41]],
+  [30, "Nidorina", ["poison"], [70, 62, 67, 55, 55, 56]],
+  [31, "Nidoqueen", ["poison", "ground"], [90, 92, 87, 75, 85, 76]],
+  [32, "Nidoran♂", ["poison"], [46, 57, 40, 40, 40, 50]],
+  [33, "Nidorino", ["poison"], [61, 72, 57, 55, 55, 65]],
+  [34, "Nidoking", ["poison", "ground"], [81, 102, 77, 85, 75, 85]],
+  [35, "Clefairy", ["fairy"], [70, 45, 48, 60, 65, 35]],
+  [36, "Clefable", ["fairy"], [95, 70, 73, 95, 90, 60]],
+  [37, "Vulpix", ["fire"], [38, 41, 40, 50, 65, 65]],
+  [38, "Ninetales", ["fire"], [73, 76, 75, 81, 100, 100]],
+  [39, "Jigglypuff", ["normal", "fairy"], [115, 45, 20, 45, 25, 20]],
+  [40, "Wigglytuff", ["normal", "fairy"], [140, 70, 45, 85, 50, 45]],
+  [41, "Zubat", ["poison", "flying"], [40, 45, 35, 30, 40, 55]],
+  [42, "Golbat", ["poison", "flying"], [75, 80, 70, 65, 75, 90]],
+  [43, "Oddish", ["grass", "poison"], [45, 50, 55, 75, 65, 30]],
+  [44, "Gloom", ["grass", "poison"], [60, 65, 70, 85, 75, 40]],
+  [45, "Vileplume", ["grass", "poison"], [75, 80, 85, 110, 90, 50]],
+  [46, "Paras", ["bug", "grass"], [35, 70, 55, 45, 55, 25]],
+  [47, "Parasect", ["bug", "grass"], [60, 95, 80, 60, 80, 30]],
+  [48, "Venonat", ["bug", "poison"], [60, 55, 50, 40, 55, 45]],
+  [49, "Venomoth", ["bug", "poison"], [70, 65, 60, 90, 75, 90]],
+  [50, "Diglett", ["ground"], [10, 55, 25, 35, 45, 95]],
+  [51, "Dugtrio", ["ground"], [35, 100, 50, 50, 70, 120]],
+  [52, "Meowth", ["normal"], [40, 45, 35, 40, 40, 90]],
+  [53, "Persian", ["normal"], [65, 70, 60, 65, 65, 115]],
+  [54, "Psyduck", ["water"], [50, 52, 48, 65, 50, 55]],
+  [55, "Golduck", ["water"], [80, 82, 78, 95, 80, 85]],
+  [56, "Mankey", ["fighting"], [40, 80, 35, 35, 45, 70]],
+  [57, "Primeape", ["fighting"], [65, 105, 60, 60, 70, 95]],
+  [58, "Growlithe", ["fire"], [55, 70, 45, 70, 50, 60]],
+  [59, "Arcanine", ["fire"], [90, 110, 80, 100, 80, 95]],
+  [60, "Poliwag", ["water"], [40, 50, 40, 40, 40, 90]],
+  [61, "Poliwhirl", ["water"], [65, 65, 65, 50, 50, 90]],
+  [62, "Poliwrath", ["water", "fighting"], [90, 95, 95, 70, 90, 70]],
+  [63, "Abra", ["psychic"], [25, 20, 15, 105, 55, 90]],
+  [64, "Kadabra", ["psychic"], [40, 35, 30, 120, 70, 105]],
+  [65, "Alakazam", ["psychic"], [55, 50, 45, 135, 95, 120]],
+  [66, "Machop", ["fighting"], [70, 80, 50, 35, 35, 35]],
+  [67, "Machoke", ["fighting"], [80, 100, 70, 50, 60, 45]],
+  [68, "Machamp", ["fighting"], [90, 130, 80, 65, 85, 55]],
+  [69, "Bellsprout", ["grass", "poison"], [50, 75, 35, 70, 30, 40]],
+  [70, "Weepinbell", ["grass", "poison"], [65, 90, 50, 85, 45, 55]],
+  [71, "Victreebel", ["grass", "poison"], [80, 105, 65, 100, 70, 70]],
+  [72, "Tentacool", ["water", "poison"], [40, 40, 35, 50, 100, 70]],
+  [73, "Tentacruel", ["water", "poison"], [80, 70, 65, 80, 120, 100]],
+  [74, "Geodude", ["rock", "ground"], [40, 80, 100, 30, 30, 20]],
+  [75, "Graveler", ["rock", "ground"], [55, 95, 115, 45, 45, 35]],
+  [76, "Golem", ["rock", "ground"], [80, 120, 130, 55, 65, 45]],
+  [77, "Ponyta", ["fire"], [50, 85, 55, 65, 65, 90]],
+  [78, "Rapidash", ["fire"], [65, 100, 70, 80, 80, 105]],
+  [79, "Slowpoke", ["water", "psychic"], [90, 65, 65, 40, 40, 15]],
+  [80, "Slowbro", ["water", "psychic"], [95, 75, 110, 100, 80, 30]],
+  [81, "Magnemite", ["electric", "steel"], [25, 35, 70, 95, 55, 45]],
+  [82, "Magneton", ["electric", "steel"], [50, 60, 95, 120, 70, 70]],
+  [83, "Farfetch'd", ["normal", "flying"], [52, 90, 55, 58, 62, 60]],
+  [84, "Doduo", ["normal", "flying"], [35, 85, 45, 35, 35, 75]],
+  [85, "Dodrio", ["normal", "flying"], [60, 110, 70, 60, 60, 110]],
+  [86, "Seel", ["water"], [65, 45, 55, 45, 70, 45]],
+  [87, "Dewgong", ["water", "ice"], [90, 70, 80, 70, 95, 70]],
+  [88, "Grimer", ["poison"], [80, 80, 50, 40, 50, 25]],
+  [89, "Muk", ["poison"], [105, 105, 75, 65, 100, 50]],
+  [90, "Shellder", ["water"], [30, 65, 100, 45, 25, 40]],
+  [91, "Cloyster", ["water", "ice"], [50, 95, 180, 85, 45, 70]],
+  [92, "Gastly", ["ghost", "poison"], [30, 35, 30, 100, 35, 80]],
+  [93, "Haunter", ["ghost", "poison"], [45, 50, 45, 115, 55, 95]],
+  [94, "Gengar", ["ghost", "poison"], [60, 65, 60, 130, 75, 110]],
+  [95, "Onix", ["rock", "ground"], [35, 45, 160, 30, 45, 70]],
+  [96, "Drowzee", ["psychic"], [60, 48, 45, 43, 90, 42]],
+  [97, "Hypno", ["psychic"], [85, 73, 70, 73, 115, 67]],
+  [98, "Krabby", ["water"], [30, 105, 90, 25, 25, 50]],
+  [99, "Kingler", ["water"], [55, 130, 115, 50, 50, 75]],
+  [100, "Voltorb", ["electric"], [40, 30, 50, 55, 55, 100]],
+  [101, "Electrode", ["electric"], [60, 50, 70, 80, 80, 150]],
+  [102, "Exeggcute", ["grass", "psychic"], [60, 40, 80, 60, 45, 40]],
+  [103, "Exeggutor", ["grass", "psychic"], [95, 95, 85, 125, 75, 55]],
+  [104, "Cubone", ["ground"], [50, 50, 95, 40, 50, 35]],
+  [105, "Marowak", ["ground"], [60, 80, 110, 50, 80, 45]],
+  [106, "Hitmonlee", ["fighting"], [50, 120, 53, 35, 110, 87]],
+  [107, "Hitmonchan", ["fighting"], [50, 105, 79, 35, 110, 76]],
+  [108, "Lickitung", ["normal"], [90, 55, 75, 60, 75, 30]],
+  [109, "Koffing", ["poison"], [40, 65, 95, 60, 45, 35]],
+  [110, "Weezing", ["poison"], [65, 90, 120, 85, 70, 60]],
+  [111, "Rhyhorn", ["ground", "rock"], [80, 85, 95, 30, 30, 25]],
+  [112, "Rhydon", ["ground", "rock"], [105, 130, 120, 45, 45, 40]],
+  [113, "Chansey", ["normal"], [250, 5, 5, 35, 105, 50]],
+  [114, "Tangela", ["grass"], [65, 55, 115, 100, 40, 60]],
+  [115, "Kangaskhan", ["normal"], [105, 95, 80, 40, 80, 90]],
+  [116, "Horsea", ["water"], [30, 40, 70, 70, 25, 60]],
+  [117, "Seadra", ["water"], [55, 65, 95, 95, 45, 85]],
+  [118, "Goldeen", ["water"], [45, 67, 60, 35, 50, 63]],
+  [119, "Seaking", ["water"], [80, 92, 65, 65, 80, 68]],
+  [120, "Staryu", ["water"], [30, 45, 55, 70, 55, 85]],
+  [121, "Starmie", ["water", "psychic"], [60, 75, 85, 100, 85, 115]],
+  [122, "Mr. Mime", ["psychic", "fairy"], [40, 45, 65, 100, 120, 90]],
+  [123, "Scyther", ["bug", "flying"], [70, 110, 80, 55, 80, 105]],
+  [124, "Jynx", ["ice", "psychic"], [65, 50, 35, 115, 95, 95]],
+  [125, "Electabuzz", ["electric"], [65, 83, 57, 95, 85, 105]],
+  [126, "Magmar", ["fire"], [65, 95, 57, 100, 85, 93]],
+  [127, "Pinsir", ["bug"], [65, 125, 100, 55, 70, 85]],
+  [128, "Tauros", ["normal"], [75, 100, 95, 40, 70, 110]],
+  [129, "Magikarp", ["water"], [20, 10, 55, 15, 20, 80]],
+  [130, "Gyarados", ["water", "flying"], [95, 125, 79, 60, 100, 81]],
+  [131, "Lapras", ["water", "ice"], [130, 85, 80, 85, 95, 60]],
+  [132, "Ditto", ["normal"], [48, 48, 48, 48, 48, 48]],
+  [133, "Eevee", ["normal"], [55, 55, 50, 45, 65, 55]],
+  [134, "Vaporeon", ["water"], [130, 65, 60, 110, 95, 65]],
+  [135, "Jolteon", ["electric"], [65, 65, 60, 110, 95, 130]],
+  [136, "Flareon", ["fire"], [65, 130, 60, 95, 110, 65]],
+  [137, "Porygon", ["normal"], [65, 60, 70, 85, 75, 40]],
+  [138, "Omanyte", ["rock", "water"], [35, 40, 100, 90, 55, 35]],
+  [139, "Omastar", ["rock", "water"], [70, 60, 125, 115, 70, 55]],
+  [140, "Kabuto", ["rock", "water"], [30, 80, 90, 55, 45, 55]],
+  [141, "Kabutops", ["rock", "water"], [60, 115, 105, 65, 70, 80]],
+  [142, "Aerodactyl", ["rock", "flying"], [80, 105, 65, 60, 75, 130]],
+  [143, "Snorlax", ["normal"], [160, 110, 65, 65, 110, 30]],
+  [144, "Articuno", ["ice", "flying"], [90, 85, 100, 95, 125, 85]],
+  [145, "Zapdos", ["electric", "flying"], [90, 90, 85, 125, 90, 100]],
+  [146, "Moltres", ["fire", "flying"], [90, 100, 90, 125, 85, 90]],
+  [147, "Dratini", ["dragon"], [41, 64, 45, 50, 50, 50]],
+  [148, "Dragonair", ["dragon"], [61, 84, 65, 70, 70, 70]],
+  [149, "Dragonite", ["dragon", "flying"], [91, 134, 95, 100, 100, 80]],
+  [150, "Mewtwo", ["psychic"], [106, 110, 90, 154, 90, 130]],
+  [151, "Mew", ["psychic"], [100, 100, 100, 100, 100, 100]],
+  [152, "Chikorita", ["grass"], [45, 49, 65, 49, 65, 45]],
+  [153, "Bayleef", ["grass"], [60, 62, 80, 63, 80, 60]],
+  [154, "Meganium", ["grass"], [80, 82, 100, 83, 100, 80]],
+  [155, "Cyndaquil", ["fire"], [39, 52, 43, 60, 50, 65]],
+  [156, "Quilava", ["fire"], [58, 64, 58, 80, 65, 80]],
+  [157, "Typhlosion", ["fire"], [78, 84, 78, 109, 85, 100]],
+  [158, "Totodile", ["water"], [50, 65, 64, 44, 48, 43]],
+  [159, "Croconaw", ["water"], [65, 80, 80, 59, 63, 58]],
+  [160, "Feraligatr", ["water"], [85, 105, 100, 79, 83, 78]],
+  [161, "Sentret", ["normal"], [35, 46, 34, 35, 45, 20]],
+  [162, "Furret", ["normal"], [85, 76, 64, 45, 55, 90]],
+  [163, "Hoothoot", ["normal", "flying"], [60, 30, 30, 36, 56, 50]],
+  [164, "Noctowl", ["normal", "flying"], [100, 50, 50, 86, 96, 70]],
+  [165, "Ledyba", ["bug", "flying"], [40, 20, 30, 40, 80, 55]],
+  [166, "Ledian", ["bug", "flying"], [55, 35, 50, 55, 110, 85]],
+  [167, "Spinarak", ["bug", "poison"], [40, 60, 40, 40, 40, 30]],
+  [168, "Ariados", ["bug", "poison"], [70, 90, 70, 60, 70, 40]],
+  [169, "Crobat", ["poison", "flying"], [85, 90, 80, 70, 80, 130]],
+  [170, "Chinchou", ["water", "electric"], [75, 38, 38, 56, 56, 67]],
+  [171, "Lanturn", ["water", "electric"], [125, 58, 58, 76, 76, 67]],
+  [172, "Pichu", ["electric"], [20, 40, 15, 35, 35, 60]],
+  [173, "Cleffa", ["fairy"], [50, 25, 28, 45, 55, 15]],
+  [174, "Igglybuff", ["normal", "fairy"], [90, 30, 15, 40, 20, 15]],
+  [175, "Togepi", ["fairy"], [35, 20, 65, 40, 65, 20]],
+  [176, "Togetic", ["fairy", "flying"], [55, 40, 85, 80, 105, 40]],
+  [177, "Natu", ["psychic", "flying"], [40, 50, 45, 70, 45, 70]],
+  [178, "Xatu", ["psychic", "flying"], [65, 75, 70, 95, 70, 95]],
+  [179, "Mareep", ["electric"], [55, 40, 40, 65, 45, 35]],
+  [180, "Flaaffy", ["electric"], [70, 55, 55, 80, 60, 45]],
+  [181, "Ampharos", ["electric"], [90, 75, 85, 115, 90, 55]],
+  [182, "Bellossom", ["grass"], [75, 80, 95, 90, 100, 50]],
+  [183, "Marill", ["water", "fairy"], [70, 20, 50, 20, 50, 40]],
+  [184, "Azumarill", ["water", "fairy"], [100, 50, 80, 60, 80, 50]],
+  [185, "Sudowoodo", ["rock"], [70, 100, 115, 30, 65, 30]],
+  [186, "Politoed", ["water"], [90, 75, 75, 90, 100, 70]],
+  [187, "Hoppip", ["grass", "flying"], [35, 35, 40, 35, 55, 50]],
+  [188, "Skiploom", ["grass", "flying"], [55, 45, 50, 45, 65, 80]],
+  [189, "Jumpluff", ["grass", "flying"], [75, 55, 70, 55, 95, 110]],
+  [190, "Aipom", ["normal"], [55, 70, 55, 40, 55, 85]],
+  [191, "Sunkern", ["grass"], [30, 30, 30, 30, 30, 30]],
+  [192, "Sunflora", ["grass"], [75, 75, 55, 105, 85, 30]],
+  [193, "Yanma", ["bug", "flying"], [65, 65, 45, 75, 45, 95]],
+  [194, "Wooper", ["water", "ground"], [55, 45, 45, 25, 25, 15]],
+  [195, "Quagsire", ["water", "ground"], [95, 85, 85, 65, 65, 35]],
+  [196, "Espeon", ["psychic"], [65, 65, 60, 130, 95, 110]],
+  [197, "Umbreon", ["dark"], [95, 65, 110, 60, 130, 65]],
+  [198, "Murkrow", ["dark", "flying"], [60, 85, 42, 85, 42, 91]],
+  [199, "Slowking", ["water", "psychic"], [95, 75, 80, 100, 110, 30]],
+  [200, "Misdreavus", ["ghost"], [60, 60, 60, 85, 85, 85]],
+  [201, "Unown", ["psychic"], [48, 72, 48, 72, 48, 48]],
+  [202, "Wobbuffet", ["psychic"], [190, 33, 58, 33, 58, 33]],
+  [203, "Girafarig", ["normal", "psychic"], [70, 80, 65, 90, 65, 85]],
+  [204, "Pineco", ["bug"], [50, 65, 90, 35, 35, 15]],
+  [205, "Forretress", ["bug", "steel"], [75, 90, 140, 60, 60, 40]],
+  [206, "Dunsparce", ["normal"], [100, 70, 70, 65, 65, 45]],
+  [207, "Gligar", ["ground", "flying"], [65, 75, 105, 35, 65, 85]],
+  [208, "Steelix", ["steel", "ground"], [75, 85, 200, 55, 65, 30]],
+  [209, "Snubbull", ["fairy"], [60, 80, 50, 40, 40, 30]],
+  [210, "Granbull", ["fairy"], [90, 120, 75, 60, 60, 45]],
+  [211, "Qwilfish", ["water", "poison"], [65, 95, 85, 55, 55, 85]],
+  [212, "Scizor", ["bug", "steel"], [70, 130, 100, 55, 80, 65]],
+  [213, "Shuckle", ["bug", "rock"], [20, 10, 230, 10, 230, 5]],
+  [214, "Heracross", ["bug", "fighting"], [80, 125, 75, 40, 95, 85]],
+  [215, "Sneasel", ["dark", "ice"], [55, 95, 55, 35, 75, 115]],
+  [216, "Teddiursa", ["normal"], [60, 80, 50, 50, 50, 40]],
+  [217, "Ursaring", ["normal"], [90, 130, 75, 75, 75, 55]],
+  [218, "Slugma", ["fire"], [40, 40, 40, 70, 40, 20]],
+  [219, "Magcargo", ["fire", "rock"], [60, 50, 120, 90, 80, 30]],
+  [220, "Swinub", ["ice", "ground"], [50, 50, 40, 30, 30, 50]],
+  [221, "Piloswine", ["ice", "ground"], [100, 100, 80, 60, 60, 50]],
+  [222, "Corsola", ["water", "rock"], [65, 55, 95, 65, 95, 35]],
+  [223, "Remoraid", ["water"], [35, 65, 35, 65, 35, 65]],
+  [224, "Octillery", ["water"], [75, 105, 75, 105, 75, 45]],
+  [225, "Delibird", ["ice", "flying"], [45, 55, 45, 65, 45, 75]],
+  [226, "Mantine", ["water", "flying"], [85, 40, 70, 80, 140, 70]],
+  [227, "Skarmory", ["steel", "flying"], [65, 80, 140, 40, 70, 70]],
+  [228, "Houndour", ["dark", "fire"], [45, 60, 30, 80, 50, 65]],
+  [229, "Houndoom", ["dark", "fire"], [75, 90, 50, 110, 80, 95]],
+  [230, "Kingdra", ["water", "dragon"], [75, 95, 95, 95, 95, 85]],
+  [231, "Phanpy", ["ground"], [90, 60, 60, 40, 40, 40]],
+  [232, "Donphan", ["ground"], [90, 120, 120, 60, 60, 50]],
+  [233, "Porygon2", ["normal"], [85, 80, 90, 105, 95, 60]],
+  [234, "Stantler", ["normal"], [73, 95, 62, 85, 65, 85]],
+  [235, "Smeargle", ["normal"], [55, 20, 35, 20, 45, 75]],
+  [236, "Tyrogue", ["fighting"], [35, 35, 35, 35, 35, 35]],
+  [237, "Hitmontop", ["fighting"], [50, 95, 95, 35, 110, 70]],
+  [238, "Smoochum", ["ice", "psychic"], [45, 30, 15, 85, 65, 65]],
+  [239, "Elekid", ["electric"], [45, 63, 37, 65, 55, 95]],
+  [240, "Magby", ["fire"], [45, 75, 37, 70, 55, 83]],
+  [241, "Miltank", ["normal"], [95, 80, 105, 40, 70, 100]],
+  [242, "Blissey", ["normal"], [255, 10, 10, 75, 135, 55]],
+  [243, "Raikou", ["electric"], [90, 85, 75, 115, 100, 115]],
+  [244, "Entei", ["fire"], [115, 115, 85, 90, 75, 100]],
+  [245, "Suicune", ["water"], [100, 75, 115, 90, 115, 85]],
+  [246, "Larvitar", ["rock", "ground"], [50, 64, 50, 45, 50, 41]],
+  [247, "Pupitar", ["rock", "ground"], [70, 84, 70, 65, 70, 51]],
+  [248, "Tyranitar", ["rock", "dark"], [100, 134, 110, 95, 100, 61]],
+  [249, "Lugia", ["psychic", "flying"], [106, 90, 130, 90, 154, 110]],
+  [250, "Ho-Oh", ["fire", "flying"], [106, 130, 90, 110, 154, 90]],
+  [251, "Celebi", ["psychic", "grass"], [100, 100, 100, 100, 100, 100]],
+  [252, "Treecko", ["grass"], [40, 45, 35, 65, 55, 70]],
+  [253, "Grovyle", ["grass"], [50, 65, 45, 85, 65, 95]],
+  [254, "Sceptile", ["grass"], [70, 85, 65, 105, 85, 120]],
+  [255, "Torchic", ["fire"], [45, 60, 40, 70, 50, 45]],
+  [256, "Combusken", ["fire", "fighting"], [60, 85, 60, 85, 60, 55]],
+  [257, "Blaziken", ["fire", "fighting"], [80, 120, 70, 110, 70, 80]],
+  [258, "Mudkip", ["water"], [50, 70, 50, 50, 50, 40]],
+  [259, "Marshtomp", ["water", "ground"], [70, 85, 70, 60, 70, 50]],
+  [260, "Swampert", ["water", "ground"], [100, 110, 90, 85, 90, 60]],
+  [261, "Poochyena", ["dark"], [35, 55, 35, 30, 30, 35]],
+  [262, "Mightyena", ["dark"], [70, 90, 70, 60, 60, 70]],
+  [263, "Zigzagoon", ["normal"], [38, 30, 41, 30, 41, 60]],
+  [264, "Linoone", ["normal"], [78, 70, 61, 50, 61, 100]],
+  [265, "Wurmple", ["bug"], [45, 45, 35, 20, 30, 20]],
+  [266, "Silcoon", ["bug"], [50, 35, 55, 25, 25, 15]],
+  [267, "Beautifly", ["bug", "flying"], [60, 70, 50, 100, 50, 65]],
+  [268, "Cascoon", ["bug"], [50, 35, 55, 25, 25, 15]],
+  [269, "Dustox", ["bug", "poison"], [60, 50, 70, 50, 90, 65]],
+  [270, "Lotad", ["water", "grass"], [40, 30, 30, 40, 50, 30]],
+  [271, "Lombre", ["water", "grass"], [60, 50, 50, 60, 70, 50]],
+  [272, "Ludicolo", ["water", "grass"], [80, 70, 70, 90, 100, 70]],
+  [273, "Seedot", ["grass"], [40, 40, 50, 30, 30, 30]],
+  [274, "Nuzleaf", ["grass", "dark"], [70, 70, 40, 60, 40, 60]],
+  [275, "Shiftry", ["grass", "dark"], [90, 100, 60, 90, 60, 80]],
+  [276, "Taillow", ["normal", "flying"], [40, 55, 30, 30, 30, 85]],
+  [277, "Swellow", ["normal", "flying"], [60, 85, 60, 75, 50, 125]],
+  [278, "Wingull", ["water", "flying"], [40, 30, 30, 55, 30, 85]],
+  [279, "Pelipper", ["water", "flying"], [60, 50, 100, 95, 70, 65]],
+  [280, "Ralts", ["psychic", "fairy"], [28, 25, 25, 45, 35, 40]],
+  [281, "Kirlia", ["psychic", "fairy"], [38, 35, 35, 65, 55, 50]],
+  [282, "Gardevoir", ["psychic", "fairy"], [68, 65, 65, 125, 115, 80]],
+  [283, "Surskit", ["bug", "water"], [40, 30, 32, 50, 52, 65]],
+  [284, "Masquerain", ["bug", "flying"], [70, 60, 62, 100, 82, 80]],
+  [285, "Shroomish", ["grass"], [60, 40, 60, 40, 60, 35]],
+  [286, "Breloom", ["grass", "fighting"], [60, 130, 80, 60, 60, 70]],
+  [287, "Slakoth", ["normal"], [60, 60, 60, 35, 35, 30]],
+  [288, "Vigoroth", ["normal"], [80, 80, 80, 55, 55, 90]],
+  [289, "Slaking", ["normal"], [150, 160, 100, 95, 65, 100]],
+  [290, "Nincada", ["bug", "ground"], [31, 45, 90, 30, 30, 40]],
+  [291, "Ninjask", ["bug", "flying"], [61, 90, 45, 50, 50, 160]],
+  [292, "Shedinja", ["bug", "ghost"], [1, 90, 45, 30, 30, 40]],
+  [293, "Whismur", ["normal"], [64, 51, 23, 51, 23, 28]],
+  [294, "Loudred", ["normal"], [84, 71, 43, 71, 43, 48]],
+  [295, "Exploud", ["normal"], [104, 91, 63, 91, 73, 68]],
+  [296, "Makuhita", ["fighting"], [72, 60, 30, 20, 30, 25]],
+  [297, "Hariyama", ["fighting"], [144, 120, 60, 40, 60, 50]],
+  [298, "Azurill", ["normal", "fairy"], [50, 20, 40, 20, 40, 20]],
+  [299, "Nosepass", ["rock"], [30, 45, 135, 45, 90, 30]],
+  [300, "Skitty", ["normal"], [50, 45, 45, 35, 35, 50]],
+  [301, "Delcatty", ["normal"], [70, 65, 65, 55, 55, 90]],
+  [302, "Sableye", ["dark", "ghost"], [50, 75, 75, 65, 65, 50]],
+  [303, "Mawile", ["steel", "fairy"], [50, 85, 85, 55, 55, 50]],
+  [304, "Aron", ["steel", "rock"], [50, 70, 100, 40, 40, 30]],
+  [305, "Lairon", ["steel", "rock"], [60, 90, 140, 50, 50, 40]],
+  [306, "Aggron", ["steel", "rock"], [70, 110, 180, 60, 60, 50]],
+  [307, "Meditite", ["fighting", "psychic"], [30, 40, 55, 40, 55, 60]],
+  [308, "Medicham", ["fighting", "psychic"], [60, 60, 75, 60, 75, 80]],
+  [309, "Electrike", ["electric"], [40, 45, 40, 65, 40, 65]],
+  [310, "Manectric", ["electric"], [70, 75, 60, 105, 60, 105]],
+  [311, "Plusle", ["electric"], [60, 50, 40, 85, 75, 95]],
+  [312, "Minun", ["electric"], [60, 40, 50, 75, 85, 95]],
+  [313, "Volbeat", ["bug"], [65, 73, 75, 47, 85, 85]],
+  [314, "Illumise", ["bug"], [65, 47, 75, 73, 85, 85]],
+  [315, "Roselia", ["grass", "poison"], [50, 60, 45, 100, 80, 65]],
+  [316, "Gulpin", ["poison"], [70, 43, 53, 43, 53, 40]],
+  [317, "Swalot", ["poison"], [100, 73, 83, 73, 83, 55]],
+  [318, "Carvanha", ["water", "dark"], [45, 90, 20, 65, 20, 65]],
+  [319, "Sharpedo", ["water", "dark"], [70, 120, 40, 95, 40, 95]],
+  [320, "Wailmer", ["water"], [130, 70, 35, 70, 35, 60]],
+  [321, "Wailord", ["water"], [170, 90, 45, 90, 45, 60]],
+  [322, "Numel", ["fire", "ground"], [60, 60, 40, 65, 45, 35]],
+  [323, "Camerupt", ["fire", "ground"], [70, 100, 70, 105, 75, 40]],
+  [324, "Torkoal", ["fire"], [70, 85, 140, 85, 70, 20]],
+  [325, "Spoink", ["psychic"], [60, 25, 35, 70, 80, 60]],
+  [326, "Grumpig", ["psychic"], [80, 45, 65, 90, 110, 80]],
+  [327, "Spinda", ["normal"], [60, 60, 60, 60, 60, 60]],
+  [328, "Trapinch", ["ground"], [45, 100, 45, 45, 45, 10]],
+  [329, "Vibrava", ["ground", "dragon"], [50, 70, 50, 50, 50, 70]],
+  [330, "Flygon", ["ground", "dragon"], [80, 100, 80, 80, 80, 100]],
+  [331, "Cacnea", ["grass"], [50, 85, 40, 85, 40, 35]],
+  [332, "Cacturne", ["grass", "dark"], [70, 115, 60, 115, 60, 55]],
+  [333, "Swablu", ["normal", "flying"], [45, 40, 60, 40, 75, 50]],
+  [334, "Altaria", ["dragon", "flying"], [75, 70, 90, 70, 105, 80]],
+  [335, "Zangoose", ["normal"], [73, 115, 60, 60, 60, 90]],
+  [336, "Seviper", ["poison"], [73, 100, 60, 100, 60, 65]],
+  [337, "Lunatone", ["rock", "psychic"], [90, 55, 65, 95, 85, 70]],
+  [338, "Solrock", ["rock", "psychic"], [90, 95, 85, 55, 65, 70]],
+  [339, "Barboach", ["water", "ground"], [50, 48, 43, 46, 41, 60]],
+  [340, "Whiscash", ["water", "ground"], [110, 78, 73, 76, 71, 60]],
+  [341, "Corphish", ["water"], [43, 80, 65, 50, 35, 35]],
+  [342, "Crawdaunt", ["water", "dark"], [63, 120, 85, 90, 55, 55]],
+  [343, "Baltoy", ["ground", "psychic"], [40, 40, 55, 40, 70, 55]],
+  [344, "Claydol", ["ground", "psychic"], [60, 70, 105, 70, 120, 75]],
+  [345, "Lileep", ["rock", "grass"], [66, 41, 77, 61, 87, 23]],
+  [346, "Cradily", ["rock", "grass"], [86, 81, 97, 81, 107, 43]],
+  [347, "Anorith", ["rock", "bug"], [45, 95, 50, 40, 50, 75]],
+  [348, "Armaldo", ["rock", "bug"], [75, 125, 100, 70, 80, 45]],
+  [349, "Feebas", ["water"], [20, 15, 20, 10, 55, 80]],
+  [350, "Milotic", ["water"], [95, 60, 79, 100, 125, 81]],
+  [351, "Castform", ["normal"], [70, 70, 70, 70, 70, 70]],
+  [352, "Kecleon", ["normal"], [60, 90, 70, 60, 120, 40]],
+  [353, "Shuppet", ["ghost"], [44, 75, 35, 63, 33, 45]],
+  [354, "Banette", ["ghost"], [64, 115, 65, 83, 63, 65]],
+  [355, "Duskull", ["ghost"], [20, 40, 90, 30, 90, 25]],
+  [356, "Dusclops", ["ghost"], [40, 70, 130, 60, 130, 25]],
+  [357, "Tropius", ["grass", "flying"], [99, 68, 83, 72, 87, 51]],
+  [358, "Chimecho", ["psychic"], [75, 50, 80, 95, 90, 65]],
+  [359, "Absol", ["dark"], [65, 130, 60, 75, 60, 75]],
+  [360, "Wynaut", ["psychic"], [95, 23, 48, 23, 48, 23]],
+  [361, "Snorunt", ["ice"], [50, 50, 50, 50, 50, 50]],
+  [362, "Glalie", ["ice"], [80, 80, 80, 80, 80, 80]],
+  [363, "Spheal", ["ice", "water"], [70, 40, 50, 55, 50, 25]],
+  [364, "Sealeo", ["ice", "water"], [90, 60, 70, 75, 70, 45]],
+  [365, "Walrein", ["ice", "water"], [110, 80, 90, 95, 90, 65]],
+  [366, "Clamperl", ["water"], [35, 64, 85, 74, 55, 32]],
+  [367, "Huntail", ["water"], [55, 104, 105, 94, 75, 52]],
+  [368, "Gorebyss", ["water"], [55, 84, 105, 114, 75, 52]],
+  [369, "Relicanth", ["water", "rock"], [100, 90, 130, 45, 65, 55]],
+  [370, "Luvdisc", ["water"], [43, 30, 55, 40, 65, 97]],
+  [371, "Bagon", ["dragon"], [45, 75, 60, 40, 30, 50]],
+  [372, "Shelgon", ["dragon"], [65, 95, 100, 60, 50, 50]],
+  [373, "Salamence", ["dragon", "flying"], [95, 135, 80, 110, 80, 100]],
+  [374, "Beldum", ["steel", "psychic"], [40, 55, 80, 35, 60, 30]],
+  [375, "Metang", ["steel", "psychic"], [60, 75, 100, 55, 80, 50]],
+  [376, "Metagross", ["steel", "psychic"], [80, 135, 130, 95, 90, 70]],
+  [377, "Regirock", ["rock"], [80, 100, 200, 50, 100, 50]],
+  [378, "Regice", ["ice"], [80, 50, 100, 100, 200, 50]],
+  [379, "Registeel", ["steel"], [80, 75, 150, 75, 150, 50]],
+  [380, "Latias", ["dragon", "psychic"], [80, 80, 90, 110, 130, 110]],
+  [381, "Latios", ["dragon", "psychic"], [80, 90, 80, 130, 110, 110]],
+  [382, "Kyogre", ["water"], [100, 100, 90, 150, 140, 90]],
+  [383, "Groudon", ["ground"], [100, 150, 140, 100, 90, 90]],
+  [384, "Rayquaza", ["dragon", "flying"], [105, 150, 90, 150, 90, 95]],
+  [385, "Jirachi", ["steel", "psychic"], [100, 100, 100, 100, 100, 100]],
+  [386, "Deoxys", ["psychic"], [50, 150, 50, 150, 50, 150]],
+  [387, "Turtwig", ["grass"], [55, 68, 64, 45, 55, 31]],
+  [388, "Grotle", ["grass"], [75, 89, 85, 55, 65, 36]],
+  [389, "Torterra", ["grass", "ground"], [95, 109, 105, 75, 85, 56]],
+  [390, "Chimchar", ["fire"], [44, 58, 44, 58, 44, 61]],
+  [391, "Monferno", ["fire", "fighting"], [64, 78, 52, 78, 52, 81]],
+  [392, "Infernape", ["fire", "fighting"], [76, 104, 71, 104, 71, 108]],
+  [393, "Piplup", ["water"], [53, 51, 53, 61, 56, 40]],
+  [394, "Prinplup", ["water"], [64, 66, 68, 81, 76, 50]],
+  [395, "Empoleon", ["water", "steel"], [84, 86, 88, 111, 101, 60]],
+  [396, "Starly", ["normal", "flying"], [40, 55, 30, 30, 30, 60]],
+  [397, "Staravia", ["normal", "flying"], [55, 75, 50, 40, 40, 80]],
+  [398, "Staraptor", ["normal", "flying"], [85, 120, 70, 50, 60, 100]],
+  [399, "Bidoof", ["normal"], [59, 45, 40, 35, 40, 31]],
+  [400, "Bibarel", ["normal", "water"], [79, 85, 60, 55, 60, 71]],
+  [401, "Kricketot", ["bug"], [37, 25, 41, 25, 41, 25]],
+  [402, "Kricketune", ["bug"], [77, 85, 51, 55, 51, 65]],
+  [403, "Shinx", ["electric"], [45, 65, 34, 40, 34, 45]],
+  [404, "Luxio", ["electric"], [60, 85, 49, 60, 49, 60]],
+  [405, "Luxray", ["electric"], [80, 120, 79, 95, 79, 70]],
+  [406, "Budew", ["grass", "poison"], [40, 30, 35, 50, 70, 55]],
+  [407, "Roserade", ["grass", "poison"], [60, 70, 65, 125, 105, 90]],
+  [408, "Cranidos", ["rock"], [67, 125, 40, 30, 30, 58]],
+  [409, "Rampardos", ["rock"], [97, 165, 60, 65, 50, 58]],
+  [410, "Shieldon", ["rock", "steel"], [30, 42, 118, 42, 88, 30]],
+  [411, "Bastiodon", ["rock", "steel"], [60, 52, 168, 47, 138, 30]],
+  [412, "Burmy", ["bug"], [40, 29, 45, 29, 45, 36]],
+  [413, "Wormadam", ["bug", "grass"], [60, 59, 85, 79, 105, 36]],
+  [414, "Mothim", ["bug", "flying"], [70, 94, 50, 94, 50, 66]],
+  [415, "Combee", ["bug", "flying"], [30, 30, 42, 30, 42, 70]],
+  [416, "Vespiquen", ["bug", "flying"], [70, 80, 102, 80, 102, 40]],
+  [417, "Pachirisu", ["electric"], [60, 45, 70, 45, 90, 95]],
+  [418, "Buizel", ["water"], [55, 65, 35, 60, 30, 85]],
+  [419, "Floatzel", ["water"], [85, 105, 55, 85, 50, 115]],
+  [420, "Cherubi", ["grass"], [45, 35, 45, 62, 53, 35]],
+  [421, "Cherrim", ["grass"], [70, 60, 70, 87, 78, 85]],
+  [422, "Shellos", ["water"], [76, 48, 48, 57, 62, 34]],
+  [423, "Gastrodon", ["water", "ground"], [111, 83, 68, 92, 82, 39]],
+  [424, "Ambipom", ["normal"], [75, 100, 66, 60, 66, 115]],
+  [425, "Drifloon", ["ghost", "flying"], [90, 50, 34, 60, 44, 70]],
+  [426, "Drifblim", ["ghost", "flying"], [150, 80, 44, 90, 54, 80]],
+  [427, "Buneary", ["normal"], [55, 66, 44, 44, 56, 85]],
+  [428, "Lopunny", ["normal"], [65, 76, 84, 54, 96, 105]],
+  [429, "Mismagius", ["ghost"], [60, 60, 60, 105, 105, 105]],
+  [430, "Honchkrow", ["dark", "flying"], [100, 125, 52, 105, 52, 71]],
+  [431, "Glameow", ["normal"], [49, 55, 42, 42, 37, 85]],
+  [432, "Purugly", ["normal"], [71, 82, 64, 64, 59, 112]],
+  [433, "Chingling", ["psychic"], [45, 30, 50, 65, 50, 45]],
+  [434, "Stunky", ["poison", "dark"], [63, 63, 47, 41, 41, 74]],
+  [435, "Skuntank", ["poison", "dark"], [103, 93, 67, 71, 61, 84]],
+  [436, "Bronzor", ["steel", "psychic"], [57, 24, 86, 24, 86, 23]],
+  [437, "Bronzong", ["steel", "psychic"], [67, 89, 116, 79, 116, 33]],
+  [438, "Bonsly", ["rock"], [50, 80, 95, 10, 45, 10]],
+  [439, "Mime Jr.", ["psychic", "fairy"], [20, 25, 45, 70, 90, 60]],
+  [440, "Happiny", ["normal"], [100, 5, 5, 15, 65, 30]],
+  [441, "Chatot", ["normal", "flying"], [76, 65, 45, 92, 42, 91]],
+  [442, "Spiritomb", ["ghost", "dark"], [50, 92, 108, 92, 108, 35]],
+  [443, "Gible", ["dragon", "ground"], [58, 70, 45, 40, 45, 42]],
+  [444, "Gabite", ["dragon", "ground"], [68, 90, 65, 50, 55, 82]],
+  [445, "Garchomp", ["dragon", "ground"], [108, 130, 95, 80, 85, 102]],
+  [446, "Munchlax", ["normal"], [135, 85, 40, 40, 85, 5]],
+  [447, "Riolu", ["fighting"], [40, 70, 40, 35, 40, 60]],
+  [448, "Lucario", ["fighting", "steel"], [70, 110, 70, 115, 70, 90]],
+  [449, "Hippopotas", ["ground"], [68, 72, 78, 38, 42, 32]],
+  [450, "Hippowdon", ["ground"], [108, 112, 118, 68, 72, 47]],
+  [451, "Skorupi", ["poison", "bug"], [40, 50, 90, 30, 55, 65]],
+  [452, "Drapion", ["poison", "dark"], [70, 90, 110, 60, 75, 95]],
+  [453, "Croagunk", ["poison", "fighting"], [48, 61, 40, 61, 40, 50]],
+  [454, "Toxicroak", ["poison", "fighting"], [83, 106, 65, 86, 65, 85]],
+  [455, "Carnivine", ["grass"], [74, 100, 72, 90, 72, 46]],
+  [456, "Finneon", ["water"], [49, 49, 56, 49, 61, 66]],
+  [457, "Lumineon", ["water"], [69, 69, 76, 69, 86, 91]],
+  [458, "Mantyke", ["water", "flying"], [45, 20, 50, 60, 120, 50]],
+  [459, "Snover", ["grass", "ice"], [60, 62, 50, 62, 60, 40]],
+  [460, "Abomasnow", ["grass", "ice"], [90, 92, 75, 92, 85, 60]],
+  [461, "Weavile", ["dark", "ice"], [70, 120, 65, 45, 85, 125]],
+  [462, "Magnezone", ["electric", "steel"], [70, 70, 115, 130, 90, 60]],
+  [463, "Lickilicky", ["normal"], [110, 85, 95, 80, 95, 50]],
+  [464, "Rhyperior", ["ground", "rock"], [115, 140, 130, 55, 55, 40]],
+  [465, "Tangrowth", ["grass"], [100, 100, 125, 110, 50, 50]],
+  [466, "Electivire", ["electric"], [75, 123, 67, 95, 85, 95]],
+  [467, "Magmortar", ["fire"], [75, 95, 67, 125, 95, 83]],
+  [468, "Togekiss", ["fairy", "flying"], [85, 50, 95, 120, 115, 80]],
+  [469, "Yanmega", ["bug", "flying"], [86, 76, 86, 116, 56, 95]],
+  [470, "Leafeon", ["grass"], [65, 110, 130, 60, 65, 95]],
+  [471, "Glaceon", ["ice"], [65, 60, 110, 130, 95, 65]],
+  [472, "Gliscor", ["ground", "flying"], [75, 95, 125, 45, 75, 95]],
+  [473, "Mamoswine", ["ice", "ground"], [110, 130, 80, 70, 60, 80]],
+  [474, "Porygon-Z", ["normal"], [85, 80, 70, 135, 75, 90]],
+  [475, "Gallade", ["psychic", "fighting"], [68, 125, 65, 65, 115, 80]],
+  [476, "Probopass", ["rock", "steel"], [60, 55, 145, 75, 150, 40]],
+  [477, "Dusknoir", ["ghost"], [45, 100, 135, 65, 135, 45]],
+  [478, "Froslass", ["ice", "ghost"], [70, 80, 70, 80, 70, 110]],
+  [479, "Rotom", ["electric", "ghost"], [50, 50, 77, 95, 77, 91]],
+  [480, "Uxie", ["psychic"], [75, 75, 130, 75, 130, 95]],
+  [481, "Mesprit", ["psychic"], [80, 105, 105, 105, 105, 80]],
+  [482, "Azelf", ["psychic"], [75, 125, 70, 125, 70, 115]],
+  [483, "Dialga", ["steel", "dragon"], [100, 120, 120, 150, 100, 90]],
+  [484, "Palkia", ["water", "dragon"], [90, 120, 100, 150, 120, 100]],
+  [485, "Heatran", ["fire", "steel"], [91, 90, 106, 130, 106, 77]],
+  [486, "Regigigas", ["normal"], [110, 160, 110, 80, 110, 100]],
+  [487, "Giratina", ["ghost", "dragon"], [150, 100, 120, 100, 120, 90]],
+  [488, "Cresselia", ["psychic"], [120, 70, 120, 75, 130, 85]],
+  [489, "Phione", ["water"], [80, 80, 80, 80, 80, 80]],
+  [490, "Manaphy", ["water"], [100, 100, 100, 100, 100, 100]],
+  [491, "Darkrai", ["dark"], [70, 90, 90, 135, 90, 125]],
+  [492, "Shaymin", ["grass"], [100, 100, 100, 100, 100, 100]],
+  [493, "Arceus", ["normal"], [120, 120, 120, 120, 120, 120]]
+];
+</script>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+/* =====================================================================
+   1. DADOS (493 Pokémon, 18 Tipos, Lendários — sem evolução na luta)
+   ===================================================================== */
+const TYPES={normal:['Normal','#9ca3af'],fire:['Fogo','#f97316'],water:['Água','#3b82f6'],electric:['Elétrico','#eab308'],grass:['Planta','#22c55e'],ice:['Gelo','#38bdf8'],fighting:['Lutador','#dc2626'],poison:['Veneno','#a855f7'],ground:['Terra','#d97706'],flying:['Voador','#818cf8'],psychic:['Psíquico','#ec4899'],bug:['Inseto','#84cc16'],rock:['Pedra','#a8a29e'],ghost:['Fantasma','#6366f1'],dragon:['Dragão','#7c3aed'],dark:['Sombrio','#475569'],steel:['Aço','#94a3b8'],fairy:['Fada','#f472b6']};
+const tName=t=>TYPES[t][0],tCol=t=>TYPES[t][1];
+
+const CHART={
+normal:{rock:.5,ghost:0,steel:.5},
+fire:{fire:.5,water:.5,grass:2,ice:2,bug:2,rock:.5,dragon:.5,steel:2},
+water:{fire:2,water:.5,grass:.5,ground:2,rock:2,dragon:.5},
+electric:{water:2,electric:.5,grass:.5,ground:0,flying:2,dragon:.5},
+grass:{fire:.5,water:2,grass:.5,poison:.5,ground:2,flying:.5,bug:.5,rock:2,dragon:.5,steel:.5},
+ice:{fire:.5,water:.5,grass:2,ice:.5,ground:2,flying:2,dragon:2,steel:.5},
+fighting:{normal:2,ice:2,poison:.5,flying:.5,psychic:.5,bug:.5,rock:2,ghost:0,dark:2,steel:2,fairy:.5},
+poison:{grass:2,poison:.5,ground:.5,rock:.5,ghost:.5,steel:0,fairy:2},
+ground:{fire:2,electric:2,grass:.5,poison:2,flying:0,bug:.5,rock:2,steel:2},
+flying:{electric:.5,grass:2,fighting:2,bug:2,rock:.5,steel:.5},
+psychic:{fighting:2,poison:2,psychic:.5,dark:0,steel:.5},
+bug:{fire:.5,grass:2,fighting:.5,poison:.5,flying:.5,psychic:2,ghost:.5,dark:2,steel:.5,fairy:.5},
+rock:{fire:2,ice:2,fighting:.5,ground:.5,flying:2,bug:2,steel:.5},
+ghost:{normal:0,psychic:2,ghost:2,dark:.5},
+dragon:{dragon:2,steel:.5,fairy:0},
+dark:{fighting:.5,psychic:2,ghost:2,dark:.5,fairy:.5},
+steel:{fire:.5,water:.5,electric:.5,ice:2,rock:2,steel:.5,fairy:2},
+fairy:{fire:.5,fighting:2,poison:.5,dragon:2,dark:2,steel:.5}};
+
+const rawMult=(mt,dts)=>dts.reduce((m,t)=>m*(CHART[mt]?.[t]??1),1);
+const combatMult=(mt,dts)=>{const r=rawMult(mt,dts);return r===0?0:r>=4?2.15:r===2?1.65:r===.5?.62:r<=.25?.42:1};
+
+const LEGENDARY_IDS=new Set([
+  144,145,146,150,151,
+  243,244,245,249,250,251,
+  377,378,379,380,381,382,383,384,385,386,
+  480,481,482,483,484,485,486,487,488,489,490,491,492,493
+]);
+
+/* =====================================================================
+   2. GOLPES COM ALCANCE REALISTA (RANGE CALIBRADO POR TIPO DE ATAQUE)
+   - dash (Corpo-a-corpo): avanço curto e rápido (145px) com golpe direto
+   - aoe  (Área ao redor): onda de choque localizada (raio 140px)
+   - proj (Projétil): alcance médio-longo (540px)
+   - beam (Raio/Feixe): longo alcance de precisão (820px)
+   ===================================================================== */
+const M=(name,cat,pwr,cd,st,kind,range,status)=>({name,cat,pwr,cd,st,kind,range,status});
+const S=(type,...a)=>({...M(...a),type,sig:true});
+
+const POOL={
+normal:[M("Quick Attack","phy",46,.9,12,"dash",150),M("Hyper Beam","spe",95,2.8,30,"beam",840),M("Recover","sta",0,7.5,32,"heal",0)],
+fire:[M("Flame Wheel","phy",48,1.0,13,"dash",150),M("Flamethrower","spe",88,2.4,27,"proj",540,"BRN"),M("Will-O-Wisp","sta",38,4.2,22,"aoe",145,"BRN")],
+water:[M("Aqua Jet","phy",48,.95,13,"dash",150),M("Hydro Pump","spe",90,2.5,28,"proj",580),M("Aqua Ring","sta",0,7.5,32,"heal",0)],
+electric:[M("Spark","phy",48,.95,13,"dash",150),M("Thunderbolt","spe",88,2.4,27,"proj",580,"PAR"),M("Thunder Wave","sta",34,4.2,22,"aoe",145,"PAR")],
+grass:[M("Leaf Blade","phy",50,1.0,13,"proj",480),M("Solar Beam","spe",92,2.6,29,"beam",840),M("Synthesis","sta",0,7.5,32,"heal",0)],
+ice:[M("Ice Shard","phy",46,.9,12,"proj",500),M("Ice Beam","spe",88,2.4,27,"beam",820),M("Blizzard Aura","sta",48,4.0,24,"aoe",145)],
+fighting:[M("Mach Punch","phy",48,.9,12,"dash",145),M("Close Combat","phy",92,2.5,28,"dash",165),M("Bulk Up","sta",0,6.0,26,"buff",0)],
+poison:[M("Poison Jab","phy",48,1.0,13,"dash",145),M("Sludge Bomb","spe",86,2.3,26,"proj",520,"PSN"),M("Toxic Cloud","sta",36,4.2,22,"aoe",145,"PSN")],
+ground:[M("Bulldoze","phy",48,1.05,13,"aoe",135),M("Earthquake","phy",92,2.6,29,"aoe",165),M("Sand Armor","sta",0,6.0,26,"buff",0)],
+flying:[M("Aerial Ace","phy",48,.9,12,"dash",160),M("Hurricane","spe",90,2.5,28,"proj",580),M("Roost","sta",0,7.5,32,"heal",0)],
+psychic:[M("Psybeam","spe",48,1.0,13,"proj",540),M("Psychic","spe",90,2.4,27,"beam",800),M("Calm Mind","sta",0,6.0,26,"buff",0)],
+bug:[M("X-Scissor","phy",48,.95,13,"dash",150),M("Megahorn","phy",92,2.5,28,"dash",165),M("Quiver Dance","sta",0,6.0,26,"buff",0)],
+rock:[M("Rock Slide","phy",50,1.05,14,"proj",500),M("Stone Edge","phy",92,2.6,29,"proj",560),M("Rock Polish","sta",0,6.0,26,"buff",0)],
+ghost:[M("Shadow Sneak","phy",46,.9,12,"dash",160),M("Shadow Ball","spe",88,2.4,27,"proj",560),M("Night Shade","sta",48,4.0,24,"aoe",145)],
+dragon:[M("Dragon Claw","phy",50,.95,13,"dash",155),M("Outrage","phy",95,2.7,30,"beam",780),M("Dragon Dance","sta",0,6.0,26,"buff",0)],
+dark:[M("Bite","phy",48,.95,13,"dash",145),M("Dark Pulse","spe",88,2.4,27,"aoe",155),M("Nasty Plot","sta",0,6.0,26,"buff",0)],
+steel:[M("Bullet Punch","phy",46,.9,12,"dash",150),M("Iron Tail","phy",90,2.5,28,"dash",165),M("Iron Defense","sta",0,6.0,26,"buff",0)],
+fairy:[M("Disarming Voice","spe",46,.95,12,"proj",500),M("Moonblast","spe",90,2.4,27,"proj",580),M("Moonlight","sta",0,7.5,32,"heal",0)]};
+
+const SIGNATURE={
+150:S("psychic","Psystrike","spe",105,2.5,28,"beam",860),249:S("flying","Aeroblast","spe",102,2.5,28,"beam",860),
+250:S("fire","Sacred Fire","phy",102,2.5,28,"proj",640,"BRN"),144:S("ice","Sheer Cold","spe",98,2.5,28,"beam",840),
+145:S("electric","Zap Cannon","spe",100,2.5,28,"beam",840,"PAR"),146:S("flying","Sky Attack","phy",100,2.5,28,"dash",180,"BRN"),
+243:S("electric","Thunder Fang","spe",98,2.4,27,"proj",620,"PAR"),244:S("fire","Eruption","phy",100,2.5,28,"aoe",175,"BRN"),
+245:S("water","Aurora Beam","spe",98,2.4,27,"beam",840),151:S("psychic","Genesis Nova","spe",98,2.4,27,"aoe",175),
+251:S("grass","Leaf Storm","spe",98,2.4,27,"aoe",175),
+380:S("psychic","Mist Ball","spe",98,2.4,27,"proj",620),381:S("psychic","Luster Purge","spe",98,2.4,27,"beam",840),
+382:S("water","Origin Pulse","spe",105,2.5,28,"beam",860),383:S("ground","Precipice Blades","phy",105,2.5,28,"aoe",180),
+384:S("flying","Dragon Ascent","phy",106,2.5,28,"dash",185),385:S("steel","Doom Desire","spe",100,2.5,28,"beam",840),
+386:S("psychic","Psycho Boost","spe",104,2.4,27,"beam",840),
+448:S("fighting","Aura Sphere","spe",94,2.3,26,"proj",640),
+483:S("dragon","Roar of Time","spe",106,2.6,29,"beam",860),484:S("dragon","Spacial Rend","spe",106,2.5,28,"beam",860),
+485:S("fire","Magma Storm","spe",100,2.5,28,"aoe",175,"BRN"),486:S("normal","Crush Grip","phy",104,2.6,29,"dash",175),
+487:S("ghost","Shadow Force","phy",105,2.5,28,"dash",185),488:S("psychic","Lunar Dance","sta",0,7.0,30,"heal",0),
+491:S("dark","Dark Void","spe",102,2.5,28,"aoe",175,"PAR"),492:S("grass","Seed Flare","spe",102,2.4,27,"aoe",175),
+493:S("normal","Judgment","spe",108,2.5,28,"beam",880)
+};
+
+const getGen=id=>id<=151?1:id<=251?2:id<=386?3:4;
+
+const POKEDEX=RAW_DEX.map(([id,name,types,s])=>({id,name,gen:getGen(id),isLegendary:LEGENDARY_IDS.has(id),types,
+  baseStats:{hp:s[0],atk:s[1],def:s[2],spa:s[3],spd:s[4],spe:s[5]},
+  sprite:`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`}));
+const DEX_BY_ID=new Map(POKEDEX.map(p=>[p.id,p]));
+
+/* =====================================================================
+   3. ÁUDIO (WEB AUDIO API)
+   ===================================================================== */
+let audioCtx=null,muted=false;
+function tone(freq,type='square',dur=.12,vol=.08,slide=null){
+  if(muted)return;
+  try{
+    audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')audioCtx.resume();
+    const t=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type=type;o.frequency.setValueAtTime(freq,t);
+    if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+dur);
+    g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(t+dur);
+  }catch(e){}
+}
+
+/* =====================================================================
+   4. REDE PvP ONLINE (PEERJS POR CÓDIGO DE SALA)
+   ===================================================================== */
+const PEER_CFG={
+  config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}
+};
+
+const NET={
+  active:false,
+  role:null,
+  peer:null,
+  conn:null,
+  roomCode:'',
+  myReady:false,
+  enemyReady:false,
+  enemyTeamIds:null,
+  guestInput:{x:0,y:0},
+  lastSync:0
+};
+
+function genRoomCode(){
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s='';for(let i=0;i<5;i++)s+=chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+
+function setPvpStatus(msg,color='#93c5fd'){
+  const el=$('pvp-status');el.textContent=msg;el.style.color=color;
+}
+
+function updateLobbyUI(){
+  const inRoom=!!NET.role;
+  $('pvp-controls').style.display=inRoom?'none':'flex';
+  $('pvp-lobby').style.display=inRoom?'flex':'none';
+  if(inRoom){
+    $('room-code-display').textContent='SALA: '+NET.roomCode;
+    const rBtn=$('pvp-ready-btn');
+    rBtn.disabled=selectedTeam.length!==3||!NET.conn;
+    rBtn.textContent=NET.myReady?'⏳ Aguardando...':'✅ Pronto!';
+  }
+}
+
+function leaveRoom(silent=false){
+  if(NET.conn){try{NET.conn.close()}catch(e){}NET.conn=null}
+  if(NET.peer){try{NET.peer.destroy()}catch(e){}NET.peer=null}
+  NET.active=false;NET.role=null;NET.roomCode='';NET.myReady=false;NET.enemyReady=false;NET.enemyTeamIds=null;
+  updateLobbyUI();
+  if(!silent)setPvpStatus('Escolha 3 Pokémon e crie uma sala ou digite o código do seu amigo.');
+}
+
+function createRoom(){
+  if(typeof Peer==='undefined'){setPvpStatus('Erro: biblioteca PeerJS não carregou.','#f87171');return}
+  leaveRoom(true);
+  const code=genRoomCode();
+  NET.role='host';NET.roomCode=code;
+  setPvpStatus('Criando sala '+code+'...','#fbbf24');
+  updateLobbyUI();
+
+  const peer=new Peer('pkm-clean-'+code,PEER_CFG);
+  NET.peer=peer;
+  peer.on('open',()=>{
+    setPvpStatus('Sala criada! Passe o código '+code+' para seu amigo.','#4ade80');
+  });
+  peer.on('connection',conn=>{
+    if(NET.conn){conn.close();return}
+    NET.conn=conn;
+    setupConnection(conn);
+    setPvpStatus('Amigo conectado! Ambos escolham 3 Pokémon e cliquem em "Pronto!".','#4ade80');
+    updateLobbyUI();
+  });
+  peer.on('error',err=>{
+    setPvpStatus('Erro de rede ('+err.type+'). Tente novamente.','#f87171');
+    leaveRoom(true);
+  });
+}
+
+function joinRoom(){
+  if(typeof Peer==='undefined'){setPvpStatus('Erro: biblioteca PeerJS não carregou.','#f87171');return}
+  const code=$('join-code-input').value.trim().toUpperCase();
+  if(code.length<4){setPvpStatus('Digite o código de 5 letras da sala.','#fbbf24');return}
+  leaveRoom(true);
+  NET.role='guest';NET.roomCode=code;
+  setPvpStatus('Conectando à sala '+code+'...','#fbbf24');
+  updateLobbyUI();
+
+  const peer=new Peer(PEER_CFG);
+  NET.peer=peer;
+  peer.on('open',()=>{
+    const conn=peer.connect('pkm-clean-'+code,{reliable:true});
+    NET.conn=conn;
+    setupConnection(conn);
+  });
+  peer.on('error',err=>{
+    setPvpStatus('Sala não encontrada ('+err.type+').','#f87171');
+    leaveRoom(true);
+  });
+}
+
+function setupConnection(conn){
+  conn.on('open',()=>{
+    if(NET.role==='guest'){
+      setPvpStatus('Conectado à sala '+NET.roomCode+'! Escolha 3 Pokémon e clique em "Pronto!".','#4ade80');
+      updateLobbyUI();
+    }
+  });
+  conn.on('data',msg=>{
+    if(!msg||typeof msg!=='object')return;
+    if(msg.t==='ready'){
+      NET.enemyReady=true;
+      NET.enemyTeamIds=msg.team;
+      setPvpStatus('Amigo pronto! Clique em "Pronto!" para começar.','#4ade80');
+      tryStartOnlineMatch();
+    }else if(msg.t==='unready'){
+      NET.enemyReady=false;
+      setPvpStatus('Amigo escolhendo o time...','#fbbf24');
+    }else if(msg.t==='start'){
+      NET.enemyTeamIds=msg.hostTeam;
+      launchOnlineBattleAsGuest();
+    }else if(msg.t==='rematch'){
+      if(NET.role==='host'){
+        NET.conn?.send({t:'start',hostTeam:selectedTeam.map(p=>p.id)});
+        launchOnlineBattleAsHost();
+      }
+    }else if(msg.t==='inp'&&NET.role==='host'&&!G.over){
+      if(msg.move!==undefined)useMove(E1(),G.ee,P1(),G.pe,msg.move);
+      if(msg.dash)guestDash();
+      if(msg.swap!==undefined)swapTo('e',msg.swap);
+      if(msg.cycle)cycleEnemy();
+      if(msg.jx!==undefined){NET.guestInput.x=clamp(msg.jx,-1,1);NET.guestInput.y=clamp(msg.jy,-1,1)}
+    }else if(msg.t==='state'&&NET.role==='guest'&&!G.over){
+      applyHostSnapshot(msg);
+    }else if(msg.t==='fx'&&NET.role==='guest'&&!G.over){
+      if(msg.b)burst(W-msg.b[0],msg.b[1],msg.b[2],msg.b[3],140,true);
+      if(msg.x)txt(W-msg.x[0],msg.x[1],msg.x[2],msg.x[3],msg.x[4],true);
+      if(msg.tn)tone(...msg.tn);
+      if(msg.sh)G.shake=Math.min(22,G.shake+msg.sh);
+    }else if(msg.t==='end'&&NET.role==='guest'){
+      endGame(!msg.hostWon,true);
+    }
+  });
+  conn.on('close',()=>{
+    if(!G.over){
+      alert('Seu amigo desconectou.');
+      toBuilder();
+    }
+    leaveRoom(true);
+    setPvpStatus('Conexão encerrada.','#fca5a5');
+  });
+}
+
+function toggleReady(){
+  if(!NET.conn||selectedTeam.length!==3)return;
+  NET.myReady=!NET.myReady;
+  updateLobbyUI();
+  if(NET.myReady){
+    NET.conn.send({t:'ready',team:selectedTeam.map(p=>p.id)});
+    setPvpStatus('Pronto! Aguardando seu amigo...','#4ade80');
+    tryStartOnlineMatch();
+  }else{
+    NET.conn.send({t:'unready'});
+    setPvpStatus('Escolha seus 3 Pokémon e clique em Pronto.','#93c5fd');
+  }
+}
+
+function tryStartOnlineMatch(){
+  if(NET.role==='host'&&NET.myReady&&NET.enemyReady&&NET.enemyTeamIds){
+    NET.conn.send({t:'start',hostTeam:selectedTeam.map(p=>p.id)});
+    launchOnlineBattleAsHost();
+  }
+}
+
+/* =====================================================================
+   5. MOTOR DE COMBATE / FÍSICA (SEM EVOLUÇÃO NA LUTA + RANGE REALISTA)
+   ===================================================================== */
+const STEP=1/60,W=960,H=540;
+
+function generateMoveset(poke){
+  const [t1,t2=t1]=poke.types,phys=poke.baseStats.atk>=poke.baseStats.spa,cat=phys?'phy':'spe';
+  const m1={...POOL[t1][0],type:t1,cat};
+  const m2=SIGNATURE[poke.id]?{...SIGNATURE[poke.id]}:{...POOL[t2][1],type:t2,cat};
+  const all=Object.keys(CHART);let worst='normal',wm=1;
+  for(const a of all){const m=rawMult(a,poke.types);if(m>wm){wm=m;worst=a}}
+  const cover=all.find(t=>t!==t1&&t!==t2&&(CHART[t]?.[worst]||1)>=2)||'normal';
+  const cBase=POOL[cover][1];
+  const m3={name:cBase.name,type:cover,cat,pwr:76,cd:2.1,st:23,kind:cBase.kind,range:cBase.range};
+  const m4={...POOL[t1][2],type:t1};
+  return [m1,m2,m3,m4];
+}
+
+function buildCombatInstance(d,isPlayer){
+  const s=d.baseStats,L=d.isLegendary,lb=L?1.24:1,maxHp=Math.round((240+s.hp*2.15)*(L?1.22:1)),ms=L?130:100;
+  return{data:d,isPlayer,hp:maxHp,maxHp,stamina:ms,maxStamina:ms,
+    atk:Math.round((45+s.atk*.85)*lb),def:Math.round((45+s.def*.85)*lb),spa:Math.round((45+s.spa*.85)*lb),spd:Math.round((45+s.spd*.85)*lb),
+    speed:Math.min(310,Math.max(155,145+s.spe*1.15*(L?1.08:1))),
+    moves:generateMoveset(d),cooldowns:[0,0,0,0],
+    status:null,statusTimer:0,buffTimer:0,invulnTimer:0,dashTimer:0};
+}
+
+const mkEnt=(x,fx)=>({x,y:270,px:x,py:270,r:28,fx,fy:0,dx:0,dy:0,lx:fx,ly:0,atkT:0,ax:0,ay:0,rx:0,ry:0,flash:0,
+  ti:0,tr:Array.from({length:10},()=>({x:0,y:0,t:0})),aiT:0,strafe:1,dashCd:0,swapCd:0});
+
+const G={pt:[],et:[],pi:0,ei:0,pe:mkEnt(220,1),ee:mkEnt(740,-1),proj:[],over:true,
+  hitStop:0,shake:0,acc:0,last:0,rt:0,raf:0,ctl:null,timers:new Set(),keys:new Set(),joy:{x:0,y:0},pairKey:'',benchKey:'',lastSentJoy:'',hoveredMove:-1};
+
+const PN=320,PART=Array.from({length:PN},()=>({a:0,x:0,y:0,vx:0,vy:0,l:0,c:''}));
+const TN=24,TXT=Array.from({length:TN},()=>({a:0,x:0,y:0,l:0,t:'',c:'',s:16}));
+
+function netFx(payload){
+  if(NET.active&&NET.role==='host'&&NET.conn&&NET.conn.open)NET.conn.send({t:'fx',...payload});
+}
+function burst(x,y,c,n=12,sp=140,fromNet=false){
+  let k=0;
+  for(let i=0;i<PN&&k<n;i++){
+    const p=PART[i];if(p.a)continue;
+    const an=Math.PI*2*k/n+Math.random()*.4,v=60+Math.random()*sp;
+    p.a=1;p.x=x;p.y=y;p.vx=Math.cos(an)*v;p.vy=Math.sin(an)*v;p.l=.45+Math.random()*.25;p.c=c;k++;
+  }
+  if(!fromNet)netFx({b:[x,y,c,n]});
+}
+function txt(x,y,t,c='#fff',s=16,fromNet=false){
+  const o=TXT.find(q=>!q.a)||TXT[0];o.a=1;o.x=x;o.y=y;o.l=1;o.t=t;o.c=c;o.s=s;
+  if(!fromNet)netFx({x:[x,y,t,c,s]});
+}
+function netTone(freq,type='square',dur=.12,vol=.08,slide=null){
+  tone(freq,type,dur,vol,slide);
+  netFx({tn:[freq,type,dur,vol,slide]});
+}
+
+const P1=()=>G.pt[G.pi],E1=()=>G.et[G.ei];
+const bestMult=(i,types)=>Math.max(...i.moves.map(m=>m.kind==='heal'||m.kind==='buff'?1:combatMult(m.type,types)));
+
+function dash(i,n,dx,dy){
+  if(!i||i.hp<=0||i.dashTimer>0||G.over)return false;
+  if(i.stamina<20){if(i.isPlayer)txt(n.x,n.y-35,'Sem Stamina!','#94a3b8',13);return false}
+  const m=Math.hypot(dx,dy)||1;
+  i.stamina-=20;i.dashTimer=.22;i.invulnTimer=.28;n.dx=dx/m;n.dy=dy/m;
+  netTone(620,'sine',.12,.07,280);burst(n.x,n.y,'#38bdf8',10);
+  return true;
+}
+const inputVec=(()=>{
+  const v={x:0,y:0,m:0};
+  return()=>{
+    let x=G.joy.x,y=G.joy.y,k=G.keys;
+    if(k.has('KeyW')||k.has('ArrowUp'))y--;if(k.has('KeyS')||k.has('ArrowDown'))y++;
+    if(k.has('KeyA')||k.has('ArrowLeft'))x--;if(k.has('KeyD')||k.has('ArrowRight'))x++;
+    const m=Math.hypot(x,y);
+    if(m>0){const d=Math.max(1,m);x/=d;y/=d}
+    v.x=x;v.y=y;v.m=m;return v;
+  };
+})();
+
+function playerDash(){
+  if(NET.active&&NET.role==='guest'){NET.conn?.send({t:'inp',dash:1});return}
+  const v=inputVec(),n=G.pe;
+  dash(P1(),n,v.m>.05?v.x:n.lx,v.m>.05?v.y:n.ly);
+}
+function guestDash(){
+  const gi=NET.guestInput,n=G.ee,m=Math.hypot(gi.x,gi.y);
+  dash(E1(),n,m>.05?gi.x:n.lx,m>.05?gi.y:n.ly);
+}
+
+function useMove(att,aE,def,dE,slot){
+  if(NET.active&&NET.role==='guest'&&att.isPlayer){
+    NET.conn?.send({t:'inp',move:slot});
+    return true;
+  }
+  const m=att.moves[slot];
+  if(!m||G.over||att.hp<=0||att.cooldowns[slot]>0)return false;
+  if(att.stamina<m.st){if(att.isPlayer)txt(aE.x,aE.y-36,'Stamina Baixa!','#94a3b8',13);return false}
+  att.stamina-=m.st;att.cooldowns[slot]=m.cd;
+  const dx=dE.x-aE.x,dy=dE.y-aE.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,col=tCol(m.type);
+  aE.atkT=.18;aE.ax=ux;aE.ay=uy;
+
+  if(m.kind==='heal'){
+    const h=Math.round(att.maxHp*.28);att.hp=Math.min(att.maxHp,att.hp+h);
+    netTone(580,'sine',.22,.08,880);txt(aE.x,aE.y-34,`+${h} HP`,'#4ade80',17);burst(aE.x,aE.y,'#4ade80',14);return true;
+  }
+  if(m.kind==='buff'){
+    att.buffTimer=6.5;netTone(440,'triangle',.22,.08,760);txt(aE.x,aE.y-34,'ATK/VEL ↑','#fbbf24',16);burst(aE.x,aE.y,'#fbbf24',14);return true;
+  }
+  // Golpe Corpo-a-Corpo (Range calibrado: avança até o limite do range e checa alcance real)
+  if(m.kind==='dash'){
+    const t=aE.tr[aE.ti++%10];t.x=aE.x;t.y=aE.y;t.t=.25;
+    const stepDist=Math.min(m.range,Math.max(60,d-32));
+    aE.x=clamp(aE.x+ux*stepDist,45,915);aE.y=clamp(aE.y+uy*stepDist,45,495);aE.px=aE.x;aE.py=aE.y;
+    netTone(300,'sawtooth',.14,.08,140);burst(aE.x,aE.y,col,10);
+    if(Math.hypot(dE.x-aE.x,dE.y-aE.y)<=78){
+      hit(att,aE,def,dE,m);
+    }else if(att.isPlayer){
+      txt(aE.x,aE.y-34,'Fora de alcance!','#94a3b8',13);
+    }
+    return true;
+  }
+  // Golpe em Área (AoE com raio realista definido em m.range)
+  if(m.kind==='aoe'){
+    netTone(190,'square',.22,.09,90);burst(aE.x,aE.y,col,20);
+    G.proj.push({x:aE.x,y:aE.y,vx:0,vy:0,radius:m.range,distLeft:m.range,life:.28,aoe:1,own:att.isPlayer,att,aE,m,done:0});
+    return true;
+  }
+  // Projétil ou Feixe (para quando atinge seu alcance máximo m.range)
+  const beam=m.kind==='beam',spd=beam?660:480;
+  netTone(beam?740:480,'square',.14,.07,210);
+  G.proj.push({
+    x:aE.x+ux*26,y:aE.y+uy*26,
+    vx:ux*spd,vy:uy*spd,
+    radius:beam?18:13,
+    distLeft:m.range,
+    life:2.2,aoe:0,beam,own:att.isPlayer,att,aE,m,done:0
+  });
+  return true;
+}
+
+function hit(att,aE,def,dE,m){
+  if(def.hp<=0)return;
+  if(def.invulnTimer>0){txt(dE.x,dE.y-30,'ESQUIVOU!','#38bdf8',14);return}
+  const mult=combatMult(m.type,def.data.types);
+  if(mult===0){netTone(160,'sine',.14,.06);txt(dE.x,dE.y-32,'IMUNE!','#cbd5e1',15);return}
+  const phy=m.cat==='phy';
+  let a=phy?att.atk:att.spa;const df=phy?def.def:def.spd;
+  if(att.buffTimer>0)a*=1.25;
+  if(att.status==='BRN'&&phy)a*=.72;
+  const stab=att.data.types.includes(m.type)?1.25:1,crit=Math.random()<.08?1.35:1,vr=.92+Math.random()*.16;
+  const dmg=Math.max(4,Math.round(m.pwr*.42*(a/Math.max(40,df))*stab*mult*crit*vr));
+  def.hp=Math.max(0,def.hp-dmg);
+  burst(dE.x,dE.y,tCol(m.type),mult>1?16:9);
+
+  let sh=2+dmg*.12;if(mult>1)sh*=1.6;if(m.sig)sh*=2.2;if(crit>1)sh*=1.2;
+  G.shake=Math.min(22,G.shake+sh);netFx({sh});
+  if(m.pwr>=85||mult>1)G.hitStop=Math.max(G.hitStop,.03);
+  if(m.sig)burst(dE.x,dE.y,'#ffffff',18,220);
+  const kd=Math.hypot(dE.x-aE.x,dE.y-aE.y)||1,kb=Math.min(26,5+dmg/5);
+  dE.rx+=(dE.x-aE.x)/kd*kb;dE.ry+=(dE.y-aE.y)/kd*kb;dE.flash=.12;
+
+  if(mult>1){netTone(680,'square',.16,.09,320);txt(dE.x,dE.y-36,`-${dmg} SUPER!`,'#4ade80',18)}
+  else if(mult<1){netTone(220,'triangle',.12,.06);txt(dE.x,dE.y-32,`-${dmg} (Fraco)`,'#fca5a5',14)}
+  else{netTone(340,'square',.12,.07,180);txt(dE.x,dE.y-32,`-${dmg}`,crit>1?'#fbbf24':'#fff',crit>1?18:15)}
+
+  if(m.status&&!def.status&&Math.random()<.32){
+    def.status=m.status;def.statusTimer=6;txt(dE.x,dE.y-52,m.status,'#f472b6',14);
+  }
+  if(def.hp<=0)faint(def);
+}
+
+function swapTo(side,idx){
+  if(NET.active&&NET.role==='guest'&&side==='p'){NET.conn?.send({t:'inp',swap:idx});return true}
+  const team=side==='p'?G.pt:G.et,ent=side==='p'?G.pe:G.ee;
+  if(G.over||!team[idx]||team[idx].hp<=0||idx===(side==='p'?G.pi:G.ei))return false;
+  if(side==='p')G.pi=idx;else G.ei=idx;
+  netTone(460,'sine',.14,.07,660);burst(ent.x,ent.y,side==='p'?'#38bdf8':'#f87171',14);
+  txt(ent.x,ent.y-34,`Vai, ${team[idx].data.name}!`,side==='p'?'#38bdf8':'#f87171',15);
+  return true;
+}
+function cyclePlayer(){
+  if(NET.active&&NET.role==='guest'){NET.conn?.send({t:'inp',cycle:1});return}
+  for(let i=1;i<=3;i++)if(swapTo('p',(G.pi+i)%3))return;
+}
+function cycleEnemy(){for(let i=1;i<=3;i++)if(swapTo('e',(G.ei+i)%3))return}
+
+function faint(f){
+  netTone(180,'sawtooth',.35,.1,70);G.shake=Math.min(22,G.shake+8);
+  if(f.isPlayer){
+    const i=G.pt.findIndex(p=>p.hp>0);
+    if(i<0)return endGame(false);
+    G.pi=i;txt(G.pe.x,G.pe.y-34,`Vai, ${P1().data.name}!`,'#38bdf8',16);
+  }else{
+    const i=G.et.findIndex(e=>e.hp>0);
+    if(i<0)return endGame(true);
+    G.ei=i;burst(G.ee.x,G.ee.y,'#f87171',16);txt(G.ee.x,G.ee.y-34,`Vai, ${E1().data.name}!`,'#f87171',15);
+  }
+}
+
+function tick(i,n,dt){
+  n.px=n.x;n.py=n.y;
+  i.stamina=Math.min(i.maxStamina,i.stamina+(i.data.isLegendary?23:19)*dt);
+  for(let k=0;k<4;k++)if(i.cooldowns[k]>0)i.cooldowns[k]=Math.max(0,i.cooldowns[k]-dt);
+  i.buffTimer=Math.max(0,i.buffTimer-dt);i.invulnTimer=Math.max(0,i.invulnTimer-dt);i.dashTimer=Math.max(0,i.dashTimer-dt);
+  n.atkT=Math.max(0,n.atkT-dt);n.flash=Math.max(0,n.flash-dt);n.dashCd=Math.max(0,n.dashCd-dt);n.swapCd=Math.max(0,n.swapCd-dt);
+  n.rx*=.84;n.ry*=.84;
+  for(let k=0;k<10;k++)if(n.tr[k].t>0)n.tr[k].t=Math.max(0,n.tr[k].t-dt);
+  if(i.dashTimer>0){const t=n.tr[n.ti++%10];t.x=n.x;t.y=n.y;t.t=.22}
+  if(i.status){
+    i.statusTimer-=dt;
+    if(i.status==='BRN'||i.status==='PSN')i.hp=Math.max(1,i.hp-i.maxHp*.022*dt);
+    if(i.statusTimer<=0)i.status=null;
+  }
+}
+
+function ai(dt,e,p){
+  const ee=G.ee,pe=G.pe,tx=pe.x-ee.x,ty=pe.y-ee.y,d=Math.hypot(tx,ty)||1;
+  ee.aiT-=dt;
+  let spd=e.speed*.88;if(e.status==='PAR')spd*=.65;
+  let mx,my;
+  if(e.dashTimer>0){mx=ee.dx*2.6;my=ee.dy*2.6}
+  else{
+    mx=d>330?tx/d:d<170?-tx/d:0;my=d>330?ty/d:d<170?-ty/d:0;
+    mx+=-ty/d*.65*ee.strafe;my+=tx/d*.65*ee.strafe;
+    const m=Math.hypot(mx,my)||1;mx/=m;my/=m;
+  }
+  ee.x=clamp(ee.x+mx*spd*dt,40,920);ee.y=clamp(ee.y+my*spd*dt,40,500);
+
+  if(ee.dashCd<=0&&e.dashTimer<=0&&e.stamina>=40){
+    for(const q of G.proj){
+      if(!q.own||q.aoe||q.done)continue;
+      const sp=Math.hypot(q.vx,q.vy)||1,ux=q.vx/sp,uy=q.vy/sp,rx=ee.x-q.x,ry=ee.y-q.y;
+      const along=rx*ux+ry*uy;if(along<0||along>260)continue;
+      const c=rx*uy-ry*ux;if(Math.abs(c)>=q.radius+ee.r+14||along/sp>.45)continue;
+      if(Math.random()<.09){
+        const s=Math.abs(c)<6?(Math.sign((480-ee.x)*uy-(270-ee.y)*ux)||1):Math.sign(c);
+        if(dash(e,ee,uy*s,-ux*s)){ee.dashCd=1.4;break}
+      }
+    }
+  }
+  if(ee.aiT>0)return;
+  ee.aiT=.65+Math.random()*.55;
+  if(Math.random()<.35)ee.strafe*=-1;
+
+  if(ee.swapCd<=0&&e.hp<e.maxHp*.4&&bestMult(p,e.data.types)>=1.65&&bestMult(e,p.data.types)<=1){
+    let best=-1,bs=0;
+    G.et.forEach((c,k)=>{
+      if(k===G.ei||c.hp<c.maxHp*.5)return;
+      const cm=bestMult(c,p.data.types),ct=bestMult(p,c.data.types);
+      if(cm>1&&ct<1.65&&cm-ct>bs){bs=cm-ct;best=k}
+    });
+    if(best>=0&&swapTo('e',best)){ee.swapCd=10;return}
+  }
+  if(e.dashTimer>0)return;
+  let slot=0,bsc=-1;
+  e.moves.forEach((m,k)=>{
+    if(e.cooldowns[k]>0||e.stamina<m.st)return;
+    if(m.kind==='heal'&&e.hp>e.maxHp*.55)return;
+    // IA respeita o alcance do golpe antes de gastar stamina
+    if(m.range>0 && d > m.range + 45)return;
+    const eff=m.kind==='heal'||m.kind==='buff'?1.2:combatMult(m.type,p.data.types),sc=eff*(m.pwr||50)+Math.random()*20;
+    if(sc>bsc){bsc=sc;slot=k}
+  });
+  if(bsc>0)useMove(e,ee,p,pe,slot);
+}
+
+function step(dt){
+  const p=P1(),e=E1(),pe=G.pe,ee=G.ee;
+  if(!p||!e)return;
+
+  if(NET.active&&NET.role==='guest'){
+    const v=inputVec();
+    const jPayload=`${(-v.x).toFixed(2)},${v.y.toFixed(2)}`;
+    if(jPayload!==G.lastSentJoy){
+      G.lastSentJoy=jPayload;
+      NET.conn?.send({t:'inp',jx:-v.x,jy:v.y});
+    }
+    [pe,ee].forEach(n=>{
+      n.atkT=Math.max(0,n.atkT-dt);n.flash=Math.max(0,n.flash-dt);
+      n.rx*=.84;n.ry*=.84;
+      for(let k=0;k<10;k++)if(n.tr[k].t>0)n.tr[k].t=Math.max(0,n.tr[k].t-dt);
+    });
+    for(let k=0;k<PN;k++){const q=PART[k];if(!q.a)continue;q.l-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;if(q.l<=0)q.a=0}
+    for(let k=0;k<TN;k++){const q=TXT[k];if(!q.a)continue;q.l-=dt;q.y-=34*dt;if(q.l<=0)q.a=0}
+    return;
+  }
+
+  tick(p,pe,dt);tick(e,ee,dt);
+  for(const [a,b] of [[pe,ee],[ee,pe]]){const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;a.fx=dx/d;a.fy=dy/d}
+
+  const v=inputVec();let spd=p.speed;
+  if(p.buffTimer>0)spd*=1.2;if(p.status==='PAR')spd*=.65;
+  if(p.dashTimer>0){pe.x+=pe.dx*spd*2.6*dt;pe.y+=pe.dy*spd*2.6*dt}
+  else if(v.m>0){pe.x+=v.x*spd*dt;pe.y+=v.y*spd*dt;const m=Math.hypot(v.x,v.y);if(m>.1){pe.lx=v.x/m;pe.ly=v.y/m}}
+  pe.x=clamp(pe.x,40,920);pe.y=clamp(pe.y,40,500);
+
+  if(NET.active&&NET.role==='host'){
+    const gi=NET.guestInput;let eSpd=e.speed;
+    if(e.buffTimer>0)eSpd*=1.2;if(e.status==='PAR')eSpd*=.65;
+    const gm=Math.hypot(gi.x,gi.y);
+    if(e.dashTimer>0){ee.x+=ee.dx*eSpd*2.6*dt;ee.y+=ee.dy*eSpd*2.6*dt}
+    else if(gm>0){
+      const ux=gi.x/Math.max(1,gm),uy=gi.y/Math.max(1,gm);
+      ee.x+=ux*eSpd*dt;ee.y+=uy*eSpd*dt;
+      if(gm>.1){ee.lx=ux;ee.ly=uy}
+    }
+    ee.x=clamp(ee.x,40,920);ee.y=clamp(ee.y,40,500);
+  }else{
+    ai(dt,e,p);
+  }
+
+  // Projéteis com controle de alcance máximo (distLeft)
+  for(let k=G.proj.length-1;k>=0;k--){
+    const q=G.proj[k];
+    q.life-=dt;
+    if(!q.aoe){
+      const stepX=q.vx*dt,stepY=q.vy*dt;
+      q.x+=stepX;q.y+=stepY;
+      q.distLeft-=Math.hypot(stepX,stepY);
+      if(q.distLeft<=0){
+        burst(q.x,q.y,tCol(q.m.type),6,70);
+        q.life=0;
+      }
+    }
+    const ti=q.own?E1():P1(),te=q.own?ee:pe;
+    if(!q.done&&q.life>0&&Math.hypot(te.x-q.x,te.y-q.y)<=q.radius+te.r){
+      q.done=1;hit(q.att,q.aE,ti,te,q.m);
+      if(!q.aoe)q.life=0;
+    }
+    if(G.over)return;
+    if(q.life<=0||q.x<0||q.x>W||q.y<0||q.y>H){G.proj[k]=G.proj[G.proj.length-1];G.proj.pop()}
+  }
+  for(let k=0;k<PN;k++){const q=PART[k];if(!q.a)continue;q.l-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;if(q.l<=0)q.a=0}
+  for(let k=0;k<TN;k++){const q=TXT[k];if(!q.a)continue;q.l-=dt;q.y-=34*dt;if(q.l<=0)q.a=0}
+
+  if(NET.active&&NET.role==='host'&&NET.conn&&NET.conn.open){
+    NET.lastSync+=dt;
+    if(NET.lastSync>=0.032){
+      NET.lastSync=0;
+      const packInst=x=>({id:x.data.id,hp:x.hp,mhp:x.maxHp,st:x.stamina,mst:x.maxStamina,cd:x.cooldowns,s:x.status,iv:x.invulnTimer>0?1:0,ds:x.dashTimer>0?1:0});
+      const packEnt=(n,flip)=>({x:flip?W-n.x:n.x,y:n.y,fx:flip?-n.fx:n.fx,fy:n.fy,fl:n.flash,at:n.atkT,ax:flip?-n.ax:n.ax,ay:n.ay,rx:flip?-n.rx:n.rx,ry:n.ry});
+      NET.conn.send({
+        t:'state',
+        pi:G.ei,ei:G.pi,
+        pt:G.et.map(packInst),
+        et:G.pt.map(packInst),
+        pe:packEnt(ee,true),
+        ee:packEnt(pe,true),
+        pr:G.proj.map(q=>({x:W-q.x,y:q.y,vx:-q.vx,vy:q.vy,r:q.radius,l:q.life,a:q.aoe,b:q.beam?1:0,tp:q.m.type}))
+      });
+    }
+  }
+}
+
+function applyHostSnapshot(s){
+  G.pi=s.pi;G.ei=s.ei;
+  const syncSide=(localArr,remoteArr,isP)=>{
+    remoteArr.forEach((r,idx)=>{
+      let inst=localArr[idx];
+      if(!inst||inst.data.id!==r.id){
+        const d=DEX_BY_ID.get(r.id);
+        if(d)localArr[idx]=inst=buildCombatInstance(d,isP);
+      }
+      if(inst){
+        inst.hp=r.hp;inst.maxHp=r.mhp;inst.stamina=r.st;inst.maxStamina=r.mst;
+        inst.cooldowns=r.cd;inst.status=r.s;
+        inst.invulnTimer=r.iv?0.1:0;inst.dashTimer=r.ds?0.1:0;
+      }
+    });
+  };
+  syncSide(G.pt,s.pt,true);
+  syncSide(G.et,s.et,false);
+
+  const syncEnt=(ent,r,inst)=>{
+    ent.px=ent.x;ent.py=ent.y;ent.x=r.x;ent.y=r.y;ent.fx=r.fx;ent.fy=r.fy;
+    ent.flash=r.fl;ent.atkT=r.at;ent.ax=r.ax;ent.ay=r.ay;ent.rx=r.rx;ent.ry=r.ry;
+    if(inst&&inst.dashTimer>0){const t=ent.tr[ent.ti++%10];t.x=ent.x;t.y=ent.y;t.t=.22}
+  };
+  syncEnt(G.pe,s.pe,P1());
+  syncEnt(G.ee,s.ee,E1());
+
+  G.proj=s.pr.map(q=>({x:q.x,y:q.y,vx:q.vx,vy:q.vy,radius:q.r,life:q.l,aoe:q.a,beam:q.b,m:{type:q.tp}}));
+}
+
+/* =====================================================================
+   6. RENDERIZAÇÃO LIMPA DO CAMPO DE BATALHA
+   ===================================================================== */
+const cv=$('arena'),cx=cv.getContext('2d');
+const bg=document.createElement('canvas');bg.width=W;bg.height=H;
+(()=>{
+  const g=bg.getContext('2d');
+  g.fillStyle='#163022';g.fillRect(0,0,W,H);
+  for(let y=0;y<H;y+=60){g.fillStyle=(y/60)%2?'rgba(255,255,255,.025)':'rgba(0,0,0,.035)';g.fillRect(0,y,W,60)}
+  g.strokeStyle='rgba(255,255,255,.05)';g.lineWidth=1;
+  for(let x=0;x<W;x+=60){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke()}
+  for(let y=0;y<H;y+=60){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+  g.strokeStyle='rgba(255,255,255,.15)';g.lineWidth=3;g.beginPath();g.arc(480,270,115,0,7);g.stroke();
+  const r=g.createRadialGradient(480,220,30,480,270,580);
+  r.addColorStop(0,'rgba(255,244,190,.22)');r.addColorStop(.5,'rgba(0,0,0,0)');r.addColorStop(1,'rgba(0,0,0,.62)');
+  g.fillStyle=r;g.fillRect(0,0,W,H);
+})();
+
+const GL={};
+const glow=c=>GL[c]||(GL[c]=(()=>{
+  const k=document.createElement('canvas');k.width=k.height=64;
+  const g=k.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);
+  r.addColorStop(0,c);r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return k;
+})());
+
+const SPR={};
+const sprite=d=>SPR[d.id]||(SPR[d.id]=Object.assign(new Image(),{src:d.sprite}));
+
+function fighter(inst,n,ring,a,t){
+  if(!inst||inst.hp<=0)return;
+  const x=lerp(n.px,n.x,a),y=lerp(n.py,n.y,a),L=inst.data.isLegendary,sc=L?104:88,img=sprite(inst.data);
+  let ox=n.rx,oy=n.ry;
+  if(n.atkT>0){const k=Math.sin(Math.PI*(1-n.atkT/.18))*16;ox+=n.ax*k;oy+=n.ay*k}
+  const sx=x+ox,sy=y+oy,bob=Math.sin(t*5+n.x*.02)*2;
+
+  if(img.complete&&img.naturalWidth){
+    for(const g of n.tr){if(g.t<=0)continue;cx.globalAlpha=Math.min(.5,g.t*2);cx.drawImage(img,g.x-sc/2,g.y-sc/2-4,sc,sc)}
+    cx.globalAlpha=1;
+  }
+  const lx=(x-480)*.08,k=1-Math.min(.3,Math.abs(y-250)/800);
+  cx.fillStyle='rgba(0,0,0,.45)';cx.beginPath();cx.ellipse(x+lx,y+24,28*k,11*k,0,0,7);cx.fill();
+  if(L){cx.strokeStyle=`rgba(251,191,36,${.5+.2*Math.sin(t*5)})`;cx.lineWidth=4;cx.beginPath();cx.ellipse(x,y+24,38,15,0,0,7);cx.stroke()}
+  cx.strokeStyle=ring;cx.lineWidth=2.5;cx.beginPath();cx.ellipse(x,y+24,30,12,0,0,7);cx.stroke();
+
+  cx.save();
+  if(inst.invulnTimer>0)cx.globalAlpha=.55;
+  cx.translate(sx,sy+bob);
+  if(n.flash>0)cx.scale(1.1,.92);else if(n.atkT>0)cx.scale(.94,1.06);
+  if(img.complete&&img.naturalWidth){cx.imageSmoothingEnabled=false;cx.drawImage(img,-sc/2,-sc/2-4,sc,sc)}
+  cx.restore();
+  if(n.flash>0){
+    cx.save();cx.globalCompositeOperation='lighter';cx.globalAlpha=Math.min(1,n.flash*6);
+    cx.drawImage(glow('#ffffff'),sx-sc/2,sy-sc/2,sc,sc);cx.restore();
+  }
+  const bw=64,pct=Math.max(0,inst.hp/inst.maxHp);
+  cx.fillStyle='rgba(0,0,0,.75)';cx.fillRect(x-bw/2,y-46,bw,6);
+  cx.fillStyle=pct>.5?'#22c55e':pct>.25?'#eab308':'#ef4444';cx.fillRect(x-bw/2,y-46,bw*pct,6);
+}
+
+function aimAndRangeIndicator(a){
+  const p=P1(),e=E1();if(!p||!e||p.hp<=0||e.hp<=0)return;
+  const pe=G.pe,x=lerp(pe.px,pe.x,a),y=lerp(pe.py,pe.y,a);
+
+  // Mostra o círculo sutil de alcance máximo quando o jogador passa o mouse/dedo sobre um golpe
+  if(G.hoveredMove>=0&&p.moves[G.hoveredMove]&&p.moves[G.hoveredMove].range>0){
+    const mv=p.moves[G.hoveredMove];
+    cx.save();
+    cx.strokeStyle=tCol(mv.type);
+    cx.fillStyle=tCol(mv.type);
+    cx.globalAlpha=0.12;
+    cx.beginPath();cx.arc(x,y,mv.range,0,7);cx.fill();
+    cx.globalAlpha=0.55;
+    cx.lineWidth=2;cx.setLineDash([6,6]);
+    cx.beginPath();cx.arc(x,y,mv.range,0,7);cx.stroke();
+    cx.restore();
+  }
+
+  // Seta discreta de direção do ataque
+  cx.save();
+  cx.fillStyle='rgba(56,189,248,.7)';
+  const hx=x+pe.fx*48,hy=y+pe.fy*48;
+  cx.beginPath();
+  cx.moveTo(hx+pe.fx*8,hy+pe.fy*8);
+  cx.lineTo(hx-pe.fy*6,hy+pe.fx*6);
+  cx.lineTo(hx+pe.fy*6,hy-pe.fx*6);
+  cx.fill();
+  cx.restore();
+}
+
+function render(a){
+  const t=G.rt;
+  cx.save();
+  cx.fillStyle='#0f1f16';cx.fillRect(0,0,W,H);
+  if(G.shake>.1)cx.translate((Math.random()*2-1)*G.shake,(Math.random()*2-1)*G.shake);
+  cx.drawImage(bg,0,0);
+  aimAndRangeIndicator(a);
+  fighter(E1(),G.ee,'#f87171',a,t);
+  fighter(P1(),G.pe,'#38bdf8',a,t);
+
+  for(const q of G.proj){
+    const c=tCol(q.m.type);
+    if(q.aoe){
+      cx.save();cx.strokeStyle=c;cx.lineWidth=5;cx.globalAlpha=Math.max(.1,q.life*3);
+      cx.beginPath();cx.arc(q.x,q.y,q.radius*(1.1-q.life),0,7);cx.stroke();cx.restore();continue;
+    }
+    const s=q.radius*5,tl=q.beam?.07:.045;
+    cx.save();
+    cx.globalCompositeOperation='lighter';cx.globalAlpha=.9;cx.drawImage(glow(c),q.x-s/2,q.y-s/2,s,s);
+    cx.globalCompositeOperation='source-over';
+    cx.strokeStyle=c;cx.lineWidth=q.radius*1.2;cx.lineCap='round';cx.globalAlpha=.45;
+    cx.beginPath();cx.moveTo(q.x,q.y);cx.lineTo(q.x-q.vx*tl,q.y-q.vy*tl);cx.stroke();
+    cx.globalAlpha=1;cx.fillStyle=c;cx.beginPath();cx.arc(q.x,q.y,q.radius,0,7);cx.fill();
+    cx.fillStyle='#fff';cx.beginPath();cx.arc(q.x,q.y,q.radius*.45,0,7);cx.fill();
+    cx.restore();
+  }
+  for(let k=0;k<PN;k++){const q=PART[k];if(!q.a)continue;cx.globalAlpha=Math.min(1,q.l*1.5);cx.fillStyle=q.c;cx.fillRect(q.x-3,q.y-3,6,6)}
+  cx.globalAlpha=1;
+  cx.textAlign='center';
+  for(let k=0;k<TN;k++){
+    const q=TXT[k];if(!q.a)continue;
+    cx.font=`900 ${q.s}px "Segoe UI",sans-serif`;
+    cx.fillStyle='rgba(0,0,0,.75)';cx.fillText(q.t,q.x+1.5,q.y+1.5);cx.fillStyle=q.c;cx.fillText(q.t,q.x,q.y);
+  }
+  cx.restore();
+}
+
+/* =====================================================================
+   7. UI / HUD & BOTÕES DE ATAQUE NA TELA INFERIOR
+   ===================================================================== */
+const EC={},el=id=>EC[id]||(EC[id]=$(id));
+const setT=(id,v)=>{const n=el(id);if(n._t!==v){n._t=v;n.textContent=v}};
+const setH=(id,v)=>{const n=el(id);if(n._h!==v){n._h=v;n.innerHTML=v}};
+const setC=(id,v)=>{const n=el(id);if(n._c!==v){n._c=v;n.className=v}};
+const setW=(id,w,col)=>{
+  const n=el(id);w=Math.round(w*2)/2;
+  if(n._w!==w){n._w=w;n.style.width=w+'%'}
+  if(col&&n._k!==col){n._k=col;n.style.background=col}
+};
+
+function rangeLabel(m){
+  if(m.kind==='heal'||m.kind==='buff')return 'Suporte';
+  if(m.kind==='dash')return 'Corpo-a-corpo';
+  if(m.kind==='aoe')return 'Área curta';
+  if(m.kind==='beam')return 'Longo alcance';
+  return 'Médio alcance';
+}
+
+function buildMoves(p,e){
+  for(let i=0;i<4;i++){delete EC['mv-'+i];delete EC['cd-'+i]}
+  $('moves-panel').innerHTML=p.moves.map((m,i)=>{
+    const x=m.kind==='heal'||m.kind==='buff'?1:combatMult(m.type,e.data.types);
+    const b=x===0?'<span class="eff-tag eff-immune">0x IMUNE</span>':x>1?`<span class="eff-tag eff-super">${x>=2?'4x':'2x'} EFETIVO</span>`:x<1?'<span class="eff-tag eff-weak">½ FRACO</span>':'';
+    const c=tCol(m.type);
+    return `<button class="move-btn" id="mv-${i}" data-mv="${i}" onmouseenter="G.hoveredMove=${i}" onmouseleave="G.hoveredMove=-1" style="border-color:${c};background:linear-gradient(180deg,${c}33,var(--surface-2))">
+      <i class="cd-bar" id="cd-${i}"></i>
+      <div class="move-top">
+        <span class="move-name">${m.name}</span>
+        <span class="move-key">${i+1}</span>
+      </div>
+      <div class="move-bottom">
+        <span><span class="type-badge" style="background:${c}">${tName(m.type)}</span> • ${rangeLabel(m)}</span>
+        <span>⚡${m.st} ${b}</span>
+      </div>
+    </button>`;
+  }).join('');
+}
+
+function hudSide(k,i){
+  const L=i.data.isLegendary,pct=Math.max(0,i.hp/i.maxHp*100);
+  setC(k+'-hud','hud-box'+(L?' legendary-hud':''));
+  setH(k+'-name',(L?'★ ':'')+i.data.name+(i.status?`<span class="st-tag">[${i.status}]</span>`:''));
+  setT(k+'-hp-text',`HP ${Math.ceil(i.hp)}/${i.maxHp} • ⚡${Math.floor(i.stamina)}`);
+  setW(k+'-hp-bar',pct,pct>50?'var(--green)':pct>25?'var(--yellow)':'var(--red)');
+  setW(k+'-st-bar',i.stamina/i.maxStamina*100);
+}
+
+const pill=(i,idx,act,sw)=>`<div class="dot-pill${idx===act?' active':''}${i.hp<=0?' fainted':''}"${sw?` data-sw="${idx}"`:''}>${i.data.name}</div>`;
+
+function hud(){
+  const p=P1(),e=E1();if(!p||!e)return;
+  const key=p.data.id+'-'+e.data.id;
+  if(key!==G.pairKey){G.pairKey=key;buildMoves(p,e)}
+  hudSide('p',p);hudSide('e',e);
+  const bk=G.pt.map(x=>x.data.id+(x.hp>0?'a':'f')).join()+G.pi+'|'+G.et.map(x=>x.data.id+(x.hp>0?'a':'f')).join()+G.ei;
+  if(bk!==G.benchKey){
+    G.benchKey=bk;
+    el('p-bench').innerHTML=G.pt.map((x,i)=>pill(x,i,G.pi,1)).join('');
+    el('e-bench').innerHTML=G.et.map((x,i)=>pill(x,i,G.ei,0)).join('');
+  }
+  for(let i=0;i<4;i++){
+    const m=p.moves[i],c=p.cooldowns[i];
+    setW('cd-'+i,c>0?c/m.cd*100:0);
+    setC('mv-'+i,'move-btn'+(c>0||p.stamina<m.st?' on-cd':''));
+  }
+}
+
+/* =====================================================================
+   8. ENTRADA (TECLADO + MULTI-TOUCH)
+   ===================================================================== */
+const KEYMV={Digit1:0,KeyZ:0,Digit2:1,KeyX:1,Digit3:2,KeyC:2,Digit4:3,KeyV:3};
+const ACT={dash:playerDash,swap:cyclePlayer};
+
+function bindInput(sig){
+  const o={signal:sig};
+  addEventListener('keydown',e=>{
+    if(G.over)return;
+    const c=e.code;
+    if(c.startsWith('Arrow')||c==='Space')e.preventDefault();
+    G.keys.add(c);
+    if(e.repeat)return;
+    if(c in KEYMV)useMove(P1(),G.pe,E1(),G.ee,KEYMV[c]);
+    else if(c==='Space')playerDash();
+    else if(c==='KeyQ')cyclePlayer();
+  },o);
+  addEventListener('keyup',e=>G.keys.delete(e.code),o);
+  addEventListener('blur',()=>G.keys.clear(),o);
+  document.addEventListener('visibilitychange',()=>{G.keys.clear();G.last=performance.now()},o);
+
+  document.addEventListener('pointerdown',e=>{
+    const b=e.target.closest('[data-act],[data-mv],[data-sw]');
+    if(!b||G.over)return;
+    e.preventDefault();
+    const d=b.dataset;
+    if(d.mv!==undefined)useMove(P1(),G.pe,E1(),G.ee,+d.mv);
+    else if(d.sw!==undefined)swapTo('p',+d.sw);
+    else ACT[d.act]();
+  },o);
+
+  const jz=$('joy-zone'),jk=$('joy-knob');let jid=null;
+  const upd=e=>{
+    const r=jz.getBoundingClientRect(),mx=r.width*.33;
+    let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+    const d=Math.hypot(dx,dy);if(d>mx){dx*=mx/d;dy*=mx/d}
+    jk.style.transform=`translate(${dx}px,${dy}px)`;G.joy.x=dx/mx;G.joy.y=dy/mx;
+  };
+  const rel=e=>{if(e.pointerId!==jid)return;jid=null;G.joy.x=G.joy.y=0;jk.style.transform=''};
+  jz.addEventListener('pointerdown',e=>{if(jid!==null)return;e.preventDefault();jid=e.pointerId;jz.setPointerCapture(jid);upd(e)},o);
+  jz.addEventListener('pointermove',e=>{if(e.pointerId===jid)upd(e)},o);
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>jz.addEventListener(n,rel,o));
+}
+
+/* =====================================================================
+   9. CICLO DE VIDA DA PARTIDA
+   ===================================================================== */
+function frame(now){
+  G.raf=requestAnimationFrame(frame);
+  const dt=Math.min(.1,(now-G.last)/1000);G.last=now;G.rt=now/1000;
+  if(G.hitStop>0)G.hitStop-=dt;
+  else{
+    G.acc+=dt;let n=0;
+    while(G.acc>=STEP&&n<5&&!G.over){step(STEP);G.acc-=STEP;n++}
+    if(n>=5)G.acc=0;
+  }
+  G.shake=Math.max(0,G.shake-60*dt);
+  render(Math.min(1,G.acc/STEP));hud();
+}
+
+function stop(){
+  cancelAnimationFrame(G.raf);G.raf=0;
+  if(G.ctl){G.ctl.abort();G.ctl=null}
+  G.timers.forEach(clearTimeout);G.timers.clear();
+  G.keys.clear();G.joy.x=G.joy.y=0;$('joy-knob').style.transform='';
+}
+
+function endGame(win,fromNet=false){
+  if(G.over)return;
+  G.over=true;stop();
+  if(NET.active&&NET.role==='host'&&!fromNet){
+    NET.conn?.send({t:'end',hostWon:win});
+  }
+  $('end-title').textContent=win?'🏆 VITÓRIA!':'💀 DERROTA!';
+  $('end-desc').textContent=win?'Você derrotou todos os Pokémon do adversário!':'Todos os seus Pokémon ficaram fora de combate.';
+  $('modal-again').style.display=(!NET.active||NET.conn)?'inline-block':'none';
+  $('end-modal').style.display='flex';
+}
+
+function showBattleScreen(isBattle){
+  $('end-modal').style.display='none';
+  $('lobby-screen').style.display=isBattle?'none':'flex';
+  $('battle-screen').style.display=isBattle?'flex':'none';
+}
+
+function resetArenaState(pTeam,eTeam){
+  stop();showBattleScreen(true);
+  G.pt=pTeam;G.et=eTeam;
+  G.pi=G.ei=0;G.pe=mkEnt(220,1);G.ee=mkEnt(740,-1);
+  G.proj.length=0;G.hitStop=G.shake=G.acc=0;G.pairKey=G.benchKey='';G.over=false;G.lastSentJoy='';G.hoveredMove=-1;
+  PART.forEach(p=>p.a=0);TXT.forEach(t=>t.a=0);
+  G.ctl=new AbortController();bindInput(G.ctl.signal);
+  G.last=performance.now();G.raf=requestAnimationFrame(frame);
+}
+
+function startBattle(){
+  if(selectedTeam.length!==3)return;
+  NET.active=false;updateLobbyUI();
+  const pTeam=selectedTeam.map(p=>buildCombatInstance(p,true));
+  const taken=new Set(selectedTeam.map(p=>p.id)),leg=POKEDEX.filter(p=>p.isLegendary&&!taken.has(p.id)),norm=POKEDEX.filter(p=>!p.isLegendary&&!taken.has(p.id));
+  const picks=[];
+  if(selectedTeam.some(p=>p.isLegendary)&&leg.length)picks.push(leg[Math.floor(Math.random()*leg.length)]);
+  while(picks.length<3){const c=norm[Math.floor(Math.random()*norm.length)];if(!picks.includes(c))picks.push(c)}
+  const eTeam=picks.map(p=>buildCombatInstance(p,false));
+  resetArenaState(pTeam,eTeam);
+}
+
+function launchOnlineBattleAsHost(){
+  NET.active=true;NET.myReady=false;NET.enemyReady=false;NET.guestInput={x:0,y:0};
+  updateLobbyUI();
+  const pTeam=selectedTeam.map(p=>buildCombatInstance(p,true));
+  const eTeam=NET.enemyTeamIds.map(id=>buildCombatInstance(DEX_BY_ID.get(id)||POKEDEX[0],false));
+  resetArenaState(pTeam,eTeam);
+}
+
+function launchOnlineBattleAsGuest(){
+  NET.active=true;NET.myReady=false;NET.enemyReady=false;
+  updateLobbyUI();
+  const pTeam=selectedTeam.map(p=>buildCombatInstance(p,true));
+  const eTeam=NET.enemyTeamIds.map(id=>buildCombatInstance(DEX_BY_ID.get(id)||POKEDEX[0],false));
+  resetArenaState(pTeam,eTeam);
+}
+
+function requestRematch(){
+  if(!NET.active){startBattle();return}
+  if(!NET.conn)return;
+  if(NET.role==='host'){
+    NET.conn.send({t:'start',hostTeam:selectedTeam.map(p=>p.id)});
+    launchOnlineBattleAsHost();
+  }else{
+    NET.conn.send({t:'rematch'});
+    $('end-desc').textContent='Solicitando revanche ao Host...';
+  }
+}
+
+function toBuilder(){
+  G.over=true;stop();
+  NET.active=false;
+  updateLobbyUI();
+  showBattleScreen(false);
+}
+
+/* =====================================================================
+   10. MONTAGEM DE TIME (POKÉDEX 493)
+   ===================================================================== */
+let selectedTeam=[];
+
+function renderSlots(){
+  $('team-slots').innerHTML=[0,1,2].map(i=>{
+    const p=selectedTeam[i];
+    return p?`<div class="slot filled${p.isLegendary?' legendary-slot':''}"><img src="${p.sprite}" alt="${p.name}"><div class="slot-info"><div style="font-weight:800">${p.isLegendary?'★ ':''}${p.name}</div><div style="color:var(--muted);font-size:.68rem">${p.types.map(tName).join('/')}</div></div><button class="slot-remove" data-i="${i}">×</button></div>`
+      :`<div class="slot"><div style="color:var(--muted);font-size:.76rem;width:100%;text-align:center">Slot ${i+1}</div></div>`;
+  }).join('');
+  $('start-btn').disabled=selectedTeam.length!==3;
+  if(NET.role&&NET.myReady&&selectedTeam.length!==3){
+    NET.myReady=false;NET.conn?.send({t:'unready'});
+  }
+  updateLobbyUI();
+}
+function markSelected(){
+  $('dex-grid').querySelectorAll('.poke-card').forEach(c=>c.classList.toggle('selected',selectedTeam.some(s=>s.id===+c.dataset.id)));
+}
+function renderDex(){
+  const q=$('search-input').value.toLowerCase().trim(),gen=$('gen-filter').value,ty=$('type-filter').value;
+  $('dex-grid').innerHTML=POKEDEX.filter(p=>
+    !(gen!=='all'&&gen!=='leg'&&p.gen!==+gen)&&!(gen==='leg'&&!p.isLegendary)&&!(ty!=='all'&&!p.types.includes(ty))&&
+    (!q||p.name.toLowerCase().includes(q)||String(p.id).padStart(3,'0').includes(q))
+  ).map(p=>{
+    const bst=Object.values(p.baseStats).reduce((a,b)=>a+b,0);
+    return `<div class="poke-card${p.isLegendary?' legendary':''}" data-id="${p.id}"><span class="dex-num">#${String(p.id).padStart(3,'0')}</span>${p.isLegendary?'<span class="leg-badge">★ LENDÁRIO</span>':''}<img src="${p.sprite}" loading="lazy" alt="${p.name}"><div class="poke-name">${p.name}</div><div class="types">${p.types.map(t=>`<span class="type-badge" style="background:${tCol(t)}">${tName(t)}</span>`).join('')}</div><div class="mini-stats">Poder: ${bst}</div></div>`;
+  }).join('');
+  markSelected();
+}
+function toggleSelect(id){
+  const i=selectedTeam.findIndex(p=>p.id===id);
+  if(i>=0)selectedTeam.splice(i,1);
+  else{if(selectedTeam.length>=3)return;const p=DEX_BY_ID.get(id);if(p)selectedTeam.push(p)}
+  tone(520,'triangle',.07,.06);renderSlots();markSelected();
+}
+function randomTeam(withLeg){
+  const legs=POKEDEX.filter(p=>p.isLegendary),norm=POKEDEX.filter(p=>!p.isLegendary);
+  if(!norm.length)return;
+  selectedTeam=withLeg?[legs[Math.floor(Math.random()*legs.length)]]:[];
+  while(selectedTeam.length<3){const c=norm[Math.floor(Math.random()*norm.length)];if(!selectedTeam.includes(c))selectedTeam.push(c)}
+  renderSlots();markSelected();
+}
+
+function toggleMute(){
+  muted=!muted;
+  $('mute-btn').textContent=muted?'🔇 Som: OFF':'🔊 Som: ON';
+  $('mute-battle-btn').textContent=muted?'🔇':'🔊';
+}
+
+(function init(){
+  Object.keys(TYPES).forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=`Tipo: ${tName(t)}`;$('type-filter').appendChild(o)});
+  $('search-input').addEventListener('input',renderDex);
+  $('gen-filter').addEventListener('change',renderDex);
+  $('type-filter').addEventListener('change',renderDex);
+  $('dex-grid').addEventListener('click',e=>{const c=e.target.closest('.poke-card');if(c)toggleSelect(+c.dataset.id)});
+  $('team-slots').addEventListener('click',e=>{const b=e.target.closest('.slot-remove');if(b){selectedTeam.splice(+b.dataset.i,1);renderSlots();markSelected()}});
+  $('rnd-btn').addEventListener('click',()=>randomTeam(false));
+  $('rndleg-btn').addEventListener('click',()=>randomTeam(true));
+  $('start-btn').addEventListener('click',startBattle);
+  $('modal-again').addEventListener('click',requestRematch);
+  $('modal-builder').addEventListener('click',toBuilder);
+  $('back-btn').addEventListener('click',toBuilder);
+  $('mute-btn').addEventListener('click',toggleMute);
+  $('mute-battle-btn').addEventListener('click',toggleMute);
+
+  $('create-room-btn').addEventListener('click',createRoom);
+  $('join-room-btn').addEventListener('click',joinRoom);
+  $('pvp-ready-btn').addEventListener('click',toggleReady);
+  $('leave-room-btn').addEventListener('click',()=>leaveRoom(false));
+  $('copy-code-btn').addEventListener('click',()=>{
+    if(!NET.roomCode)return;
+    navigator.clipboard?.writeText(NET.roomCode);
+    const b=$('copy-code-btn');b.textContent='✔ Copiado!';setTimeout(()=>b.textContent='📋 Copiar',1500);
+  });
+
+  renderSlots();renderDex();
+})();
+</script>
+</body>
+</html>
