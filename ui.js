@@ -27,7 +27,7 @@ function buildHudBoxes(){
   Object.keys(EC).forEach(k=>{if(k.startsWith('hud-'))delete EC[k]});
   hudEl.innerHTML=G.players.map(pl=>{
     const s=pl.slot;
-    return `<div class="hud-box" id="hud-box-${s}" data-tgt="${s}">
+    return `<div class="hud-box" id="hud-box-${s}" data-tgt="${s}" style="--pcol:${pl.color}">
       <div class="hud-main">
         <img class="hud-portrait" id="hud-img-${s}" src="" alt="">
         <div class="hud-bars">
@@ -45,6 +45,8 @@ function buildHudBoxes(){
   $('target-btn').style.display=G.players.length>2?'inline-block':'none';
 }
 
+const TYPE_ICON={normal:'⭐',fire:'🔥',water:'💧',electric:'⚡',grass:'🌿',ice:'❄️',fighting:'🥊',poison:'☠️',ground:'⛰️',flying:'🪶',psychic:'🔮',bug:'🐞',rock:'🪨',ghost:'👻',dragon:'🐉',dark:'🌑',steel:'⚙️',fairy:'✨'};
+
 function buildMoves(p,e){
   G.hoveredMove=-1;
   for(let i=0;i<4;i++){delete EC['mv-'+i];delete EC['cd-'+i]}
@@ -52,8 +54,9 @@ function buildMoves(p,e){
     const x=m.kind==='heal'||m.kind==='buff'||!e?1:combatMult(m.type,e.data.types);
     const b=x===0?'<span class="eff-tag eff-immune">0x IMUNE</span>':x>1?`<span class="eff-tag eff-super">${x>=2?'4x':'2x'} EFETIVO</span>`:x<1?'<span class="eff-tag eff-weak">½ FRACO</span>':'';
     const c=tCol(m.type);
-    return `<button class="move-btn" id="mv-${i}" data-mv="${i}" onmouseenter="G.hoveredMove=${i}" onmouseleave="G.hoveredMove=-1" style="border-color:${c};background:linear-gradient(180deg,${c}33,var(--surface-2))">
+    return `<button class="move-btn" id="mv-${i}" data-mv="${i}" onmouseenter="G.hoveredMove=${i}" onmouseleave="G.hoveredMove=-1" style="border-color:${c};background:linear-gradient(135deg,${c}55 0%,#0f172a 85%)">
       <i class="cd-bar" id="cd-${i}"></i>
+      <span class="move-bg-icon">${TYPE_ICON[m.type]||'⚡'}</span>
       <div class="move-top">
         <span class="move-name">${m.name}</span>
         <span class="move-key">${i+1}</span>
@@ -377,8 +380,9 @@ function renderDex(){
     !(gen!=='all'&&gen!=='leg'&&p.gen!==+gen)&&!(gen==='leg'&&!p.isLegendary)&&!(ty!=='all'&&!p.types.includes(ty))&&
     (!q||p.name.toLowerCase().includes(q)||String(p.id).padStart(3,'0').includes(q))
   ).map(p=>{
-    const bst=Object.values(p.baseStats).reduce((a,b)=>a+b,0);
-    return `<div class="poke-card${p.isLegendary?' legendary':''}" data-id="${p.id}"><span class="dex-num">#${String(p.id).padStart(3,'0')}</span>${p.isLegendary?'<span class="leg-badge">★ LENDÁRIO</span>':''}<img src="${p.artwork}" loading="lazy" alt="${p.name}"><div class="poke-name">${p.name}</div><div class="types">${p.types.map(t=>`<span class="type-badge" style="background:${tCol(t)}">${tName(t)}</span>`).join('')}</div><div class="mini-stats">Poder: ${bst}</div></div>`;
+    const c1=tCol(p.types[0]),c2=tCol(p.types[1]||p.types[0]);
+    const st=p.baseStats,hpW=clamp(Math.round(st.hp/160*100),12,100),atkW=clamp(Math.round(Math.max(st.atk,st.spa)/155*100),12,100),speW=clamp(Math.round(st.spe/140*100),12,100);
+    return `<div class="poke-card${p.isLegendary?' legendary':''}" data-id="${p.id}" style="--c1:${c1};--c2:${c2};background:linear-gradient(145deg,${c1}44 0%,#0f172a 65%,${c2}33 100%)"><svg class="card-wm" viewBox="0 0 100 100" fill="none"><circle cx="50" cy="50" r="44" stroke="#fff" stroke-width="6"/><path d="M6 50h30m28 0h30" stroke="#fff" stroke-width="6"/><circle cx="50" cy="50" r="14" stroke="#fff" stroke-width="6"/></svg><span class="dex-num">#${String(p.id).padStart(3,'0')}</span>${p.isLegendary?'<span class="leg-badge">★ LENDÁRIO</span>':''}<img src="${p.artwork}" loading="lazy" alt="${p.name}"><div class="poke-name">${p.name}</div><div class="types">${p.types.map(t=>`<span class="type-badge" style="background:${tCol(t)}">${tName(t)}</span>`).join('')}</div><div class="card-stats"><div class="cstat"><span>HP</span><div class="cstat-bg"><div class="cstat-fill" style="width:${hpW}%;background:#22c55e"></div></div></div><div class="cstat"><span>ATK</span><div class="cstat-bg"><div class="cstat-fill" style="width:${atkW}%;background:#f97316"></div></div></div><div class="cstat"><span>VEL</span><div class="cstat-bg"><div class="cstat-fill" style="width:${speW}%;background:#38bdf8"></div></div></div></div></div>`;
   }).join('');
   markSelected();
 }
