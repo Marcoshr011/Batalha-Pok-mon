@@ -431,16 +431,12 @@ function loadPokemon3DModel(pokeId,isLeg,rig){
       loader.parse(buf,'',gltf=>{
         if(rig.modelId!==pokeId)return;
         const model=gltf.scene;
-        const box=new THREE.Box3().setFromObject(model);
-        const size=new THREE.Vector3(),center=new THREE.Vector3();
-        box.getSize(size);box.getCenter(center);
-        const targetH=isLeg?2.7:2.2;
-        const s=targetH/Math.max(0.1,size.y);
-        model.scale.setScalar(s);
-        model.position.set(-center.x*s,-box.min.y*s,-center.z*s);
+        model.updateMatrixWorld(true);
+        const box=new THREE.Box3();
         const meshes=[];
         model.traverse(o=>{
           if(o.isMesh){
+            box.expandByObject(o);
             o.castShadow=true;
             o.receiveShadow=true;
             if(o.material){
@@ -449,6 +445,18 @@ function loadPokemon3DModel(pokeId,isLeg,rig){
             }
           }
         });
+        if(box.isEmpty())box.setFromObject(model);
+        const size=box.getSize(new THREE.Vector3());
+        const targetHeight=isLeg?2.7:2.2;
+        const maxWidth=2.8;
+        const scale=Math.min(targetHeight/(size.y||1),maxWidth/(Math.max(size.x,size.z)||1));
+        model.scale.setScalar(scale);
+        model.updateMatrixWorld(true);
+        const box2=new THREE.Box3();
+        model.traverse(o=>{if(o.isMesh)box2.expandByObject(o)});
+        if(box2.isEmpty())box2.setFromObject(model);
+        const center=box2.getCenter(new THREE.Vector3());
+        model.position.set(-center.x,-box2.min.y,-center.z);
         clearGroup(rig.modelPivot);
         rig.modelPivot.add(model);
         rig.meshes=meshes;
