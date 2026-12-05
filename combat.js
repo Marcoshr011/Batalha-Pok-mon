@@ -36,7 +36,7 @@ function buildCombatInstance(d,ownerSlot){
     status:null,statusTimer:0,confusedTimer:0,stunTimer:0,confAng:0,buffTimer:0,invulnTimer:0,dashTimer:0};
 }
 
-const mkEnt=(x,y,fx)=>({x,y,px:x,py:y,r:28,fx,fy:0,dx:0,dy:0,lx:fx,ly:0,atkT:0,ax:0,ay:0,rx:0,ry:0,flash:0,
+const mkEnt=(x,y,fx)=>({x,y,px:x,py:y,r:28,fx,fy:0,dx:0,dy:0,lx:fx,ly:0,atkT:0,atkCat:'phy',ax:0,ay:0,rx:0,ry:0,flash:0,
   ti:0,tr:Array.from({length:10},()=>({x:0,y:0,t:0})),aiT:0,strafe:1,dashCd:0,swapCd:0,pf:null});
 
 const G={
@@ -46,7 +46,7 @@ const G={
   proj:[],over:true,
   hitStop:0,shake:0,envTint:0,envColor:'#000',acc:0,last:0,rt:0,raf:0,
   ctl:null,timers:new Set(),keys:new Set(),joy:{x:0,y:0},
-  pairKey:'',benchKey:'',lastSentJoy:'',hoveredMove:-1
+  pairKey:'',benchKey:'',lastSentJoy:'',hoveredMove:-1,_lastPlayersRef:null
 };
 
 const PN=450,PART=Array.from({length:PN},()=>({a:0,x:0,y:0,vx:0,vy:0,l:0,ml:1,c:'',sz:5,sh:0,g:0}));
@@ -54,6 +54,7 @@ const VN=72,VFX=Array.from({length:VN},()=>({a:0,k:'',x:0,y:0,x2:0,y2:0,ang:0,r:
 const TN=28,TXT=Array.from({length:TN},()=>({a:0,x:0,y:0,l:0,t:'',c:'',s:16}));
 
 function addVfx(k,x,y,c,dur=.32,opts={},fromNet=false){
+  if(k==='cry'){if(fromNet&&opts?.id)playCry(opts.id,opts.md||'enter');return}
   const v=VFX.find(q=>!q.a)||VFX[0];
   Object.assign(v,{a:1,k,x,y,x2:opts.x2??x,y2:opts.y2??y,ang:opts.ang||0,r:opts.r||40,l:dur,ml:dur,c,c2:opts.c2||'#ffffff',tp:opts.tp||'normal',mv:opts.mv||''});
   if(!fromNet)netFx({v:[k,x,y,c,dur,opts]});
@@ -61,6 +62,10 @@ function addVfx(k,x,y,c,dur=.32,opts={},fromNet=false){
 
 function netFx(payload){
   if(NET.active&&NET.role==='host')broadcastNet({t:'fx',...payload});
+}
+function netCry(pokeId,mode='enter'){
+  playCry(pokeId,mode);
+  netFx({v:['cry',0,0,'#000',.01,{id:pokeId,md:mode}]});
 }
 function burst(x,y,c,n=12,sp=140,fromNet=false,opts={}){
   let k=0;
@@ -182,7 +187,8 @@ function useMove(att,aE,def,dE,slot){
   }
   att.stamina-=m.st;att.stDelay=.45;att.cooldowns[slot]=m.cd;
   const dx=dE.x-aE.x,dy=dE.y-aE.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,col=tCol(m.type);
-  aE.atkT=.18;aE.ax=ux;aE.ay=uy;
+  aE.atkT=.18;aE.atkCat=m.cat;aE.ax=ux;aE.ay=uy;
+  netCry(att.data.id,'attack');
   const ang=Math.atan2(uy,ux);
 
   if(m.name==='Thunderbolt'||m.name==='Zap Cannon'){
@@ -346,6 +352,7 @@ function swapTo(slot,idx){
   const pl=getPlayer(slot);
   if(G.over||!pl||pl.eliminated||!pl.team[idx]||pl.team[idx].hp<=0||idx===pl.activeIdx)return false;
   pl.activeIdx=idx;
+  netCry(pl.team[idx].data.id,'enter');
   netTone(460,'sine',.14,.07,660);burst(pl.ent.x,pl.ent.y,pl.color,14);
   txt(pl.ent.x,pl.ent.y-34,`Vai, ${pl.team[idx].data.name}!`,pl.color,15);
   return true;
@@ -370,6 +377,7 @@ function checkBattleWinner(){
 function faint(f){
   const pl=getPlayer(f.ownerSlot);
   if(!pl)return;
+  netCry(f.data.id,'faint');
   netTone(180,'sawtooth',.35,.1,70);G.shake=Math.min(20,G.shake+7);
   const nextIdx=pl.team.findIndex(p=>p.hp>0);
   if(nextIdx<0){
@@ -380,6 +388,7 @@ function faint(f){
     return;
   }
   pl.activeIdx=nextIdx;
+  netCry(pl.team[nextIdx].data.id,'enter');
   burst(pl.ent.x,pl.ent.y,pl.color,16);
   txt(pl.ent.x,pl.ent.y-34,`Vai, ${pl.team[nextIdx].data.name}!`,pl.color,16);
 }
@@ -561,6 +570,13 @@ function aiPlayer(dt,cpuPl){
 
 function step(dt){
   if(!G.players.length)return;
+  if(G._lastPlayersRef!==G.players){
+    G._lastPlayersRef=G.players;
+    G.players.forEach((pl,i)=>{
+      const p=activePoke(pl);
+      if(p)setTimeout(()=>{if(!G.over)playCry(p.data.id,'enter')},i*180);
+    });
+  }
 
   // Guest apenas envia input para o Host autoritativo
   if(NET.active&&NET.role==='guest'){
@@ -681,7 +697,7 @@ function step(dt){
         el:pl.eliminated?1:0,
         tg:pl.targetSlot,
         tm:pl.team.map(packInst),
-        en:{x:pl.ent.x,y:pl.ent.y,fx:pl.ent.fx,fy:pl.ent.fy,fl:pl.ent.flash,at:pl.ent.atkT,ax:pl.ent.ax,ay:pl.ent.ay,rx:pl.ent.rx,ry:pl.ent.ry}
+        en:{x:pl.ent.x,y:pl.ent.y,fx:pl.ent.fx,fy:pl.ent.fy,fl:pl.ent.flash,at:pl.ent.atkT,ac:pl.ent.atkCat,ax:pl.ent.ax,ay:pl.ent.ay,rx:pl.ent.rx,ry:pl.ent.ry}
       });
       broadcastNet({
         t:'state',
@@ -715,7 +731,7 @@ function applyHostSnapshot(s){
     });
     const ent=pl.ent,re=rp.en,inst=activePoke(pl);
     ent.px=ent.x;ent.py=ent.y;ent.x=re.x;ent.y=re.y;ent.fx=re.fx;ent.fy=re.fy;
-    ent.flash=re.fl;ent.atkT=re.at;ent.ax=re.ax;ent.ay=re.ay;ent.rx=re.rx;ent.ry=re.ry;
+    ent.flash=re.fl;ent.atkT=re.at;ent.atkCat=re.ac||'phy';ent.ax=re.ax;ent.ay=re.ay;ent.rx=re.rx;ent.ry=re.ry;
     if(inst&&inst.dashTimer>0){const t=ent.tr[ent.ti++%10];t.x=ent.x;t.y=ent.y;t.t=.22}
   }
   G.proj=s.pr.map(q=>({x:q.x,y:q.y,sx:q.sx,sy:q.sy,vx:q.vx,vy:q.vy,radius:q.r,life:q.l,aoe:q.a,beam:q.b,m:{type:q.tp,name:q.mv||''}}));

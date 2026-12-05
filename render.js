@@ -516,9 +516,23 @@ function fighter(pl,a,t){
   cx.save();
   if(inst.invulnTimer>0)cx.globalAlpha=.55;
   cx.translate(sx,sy+bob);
-  cx.rotate(tilt);
-  if(n.fx>0)cx.scale(-1,1);
-  if(n.flash>0)cx.scale(1.12,.90);else if(n.atkT>0)cx.scale(.93,1.07);
+  if(n.atkT>0){
+    if(n.atkCat==='phy'){
+      cx.rotate((n.ax>=0?1:-1)*.24);
+      if(n.fx>0)cx.scale(-1,1);
+      cx.scale(1.22,.84);
+    }else{
+      cx.translate(0,-10*ds);
+      cx.rotate(tilt);
+      if(n.fx>0)cx.scale(-1,1);
+      cx.scale(.90,1.16);
+      cx.filter=`drop-shadow(0 0 12px ${elemCol}) brightness(1.35)`;
+    }
+  }else{
+    cx.rotate(tilt);
+    if(n.fx>0)cx.scale(-1,1);
+    if(n.flash>0)cx.scale(1.12,.90);
+  }
   if(img.complete&&img.naturalWidth){cx.imageSmoothingEnabled=false;cx.drawImage(img,-sc/2,-sc/2-4*ds,sc,sc)}
   cx.restore();
 

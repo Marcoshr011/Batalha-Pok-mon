@@ -19,6 +19,32 @@ function tone(freq,type='square',dur=.12,vol=.08,slide=null){
   }catch(e){}
 }
 
+const CRY_POOL={};
+function playCry(pokeId,mode='enter'){
+  if(muted||!pokeId)return;
+  try{
+    let audio=CRY_POOL[pokeId];
+    if(!audio){
+      audio=new Audio(`https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/${pokeId}.ogg`);
+      audio.preload='auto';
+      CRY_POOL[pokeId]=audio;
+    }
+    const snd=audio.paused?audio:audio.cloneNode();
+    if(mode==='attack'){
+      snd.volume=0.20;
+      snd.playbackRate=1.18+Math.random()*0.08;
+    }else if(mode==='faint'){
+      snd.volume=0.30;
+      snd.playbackRate=0.72;
+    }else{
+      snd.volume=0.28;
+      snd.playbackRate=1.0;
+    }
+    snd.currentTime=0;
+    snd.play().catch(()=>{});
+  }catch(e){}
+}
+
 const BGM=(()=>{
   const N={
     C2:65.41,Db2:69.30,D2:73.42,Eb2:77.78,E2:82.41,F2:87.31,Gb2:92.50,G2:98.00,Ab2:103.83,A2:110.00,Bb2:116.54,B2:123.47,
