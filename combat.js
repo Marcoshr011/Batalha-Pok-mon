@@ -187,7 +187,7 @@ function useMove(att,aE,def,dE,slot){
   }
   att.stamina-=m.st;att.stDelay=.45;att.cooldowns[slot]=m.cd;
   const dx=dE.x-aE.x,dy=dE.y-aE.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,col=tCol(m.type);
-  aE.atkT=.18;aE.atkCat=m.cat;aE.ax=ux;aE.ay=uy;
+  aE.atkT=.36;aE.atkCat=m.cat;aE.ax=ux;aE.ay=uy;
   netCry(att.data.id,'attack');
   const ang=Math.atan2(uy,ux);
 

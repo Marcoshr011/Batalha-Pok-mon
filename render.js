@@ -441,7 +441,7 @@ function fighter(pl,a,t){
   const x=lerp(n.px,n.x,a),y=lerp(n.py,n.y,a),ds=getDepthScale(y),L=inst.data.isLegendary,sc=(L?104:88)*ds,img=sprite(inst.data);
   const elemCol=tCol(inst.data.types[0]);
   let ox=n.rx,oy=n.ry;
-  if(n.atkT>0){const k=Math.sin(Math.PI*(1-n.atkT/.18))*16*ds;ox+=n.ax*k;oy+=n.ay*k}
+  if(n.atkT>0){const k=Math.sin(Math.PI*(1-n.atkT/.36))*38*ds;ox+=n.ax*k;oy+=n.ay*k}
   const sx=x+ox,sy=y+oy,bob=inst.status==='FRZ'?0:Math.sin(t*5+n.x*.02)*2*ds;
   const footY=y+24*ds;
 
@@ -518,15 +518,16 @@ function fighter(pl,a,t){
   cx.translate(sx,sy+bob);
   if(n.atkT>0){
     if(n.atkCat==='phy'){
-      cx.rotate((n.ax>=0?1:-1)*.24);
+      cx.rotate((n.ax>=0?1:-1)*.436);
       if(n.fx>0)cx.scale(-1,1);
-      cx.scale(1.22,.84);
+      cx.scale(1.45,.72);
+      cx.filter=`brightness(1.8) drop-shadow(0 0 14px ${elemCol})`;
     }else{
-      cx.translate(0,-10*ds);
+      cx.translate(0,-26*ds);
       cx.rotate(tilt);
       if(n.fx>0)cx.scale(-1,1);
-      cx.scale(.90,1.16);
-      cx.filter=`drop-shadow(0 0 12px ${elemCol}) brightness(1.35)`;
+      cx.scale(.85,1.38);
+      cx.filter=`brightness(2.0) drop-shadow(0 0 18px ${elemCol})`;
     }
   }else{
     cx.rotate(tilt);

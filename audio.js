@@ -31,13 +31,13 @@ function playCry(pokeId,mode='enter'){
     }
     const snd=audio.paused?audio:audio.cloneNode();
     if(mode==='attack'){
-      snd.volume=0.20;
+      snd.volume=0.45;
       snd.playbackRate=1.18+Math.random()*0.08;
     }else if(mode==='faint'){
-      snd.volume=0.30;
+      snd.volume=0.45;
       snd.playbackRate=0.72;
     }else{
-      snd.volume=0.28;
+      snd.volume=0.45;
       snd.playbackRate=1.0;
     }
     snd.currentTime=0;

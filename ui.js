@@ -352,7 +352,7 @@ function renderDex(){
 function toggleSelect(id){
   const i=selectedTeam.findIndex(p=>p.id===id);
   if(i>=0)selectedTeam.splice(i,1);
-  else{if(selectedTeam.length>=3)return;const p=DEX_BY_ID.get(id);if(p)selectedTeam.push(p)}
+  else{if(selectedTeam.length>=3)return;const p=DEX_BY_ID.get(id);if(p){selectedTeam.push(p);playCry(id,'enter')}}
   tone(520,'triangle',.07,.06);renderSlots();markSelected();
 }
 function randomTeam(withLeg){
