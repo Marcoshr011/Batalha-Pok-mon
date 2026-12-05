@@ -236,38 +236,49 @@ function pickRandomEnemyTeam(excludeIds,allowLeg){
   return picks;
 }
 
-function startBattle(ffaCount=2){
+async function startBattle(ffaCount=2){
   if(selectedTeam.length!==3)return;
   NET.active=false;updateLobbyUI();
   G.lastMode=ffaCount;
   buildArenaBg(resolveArenaId());
   const hasLeg=selectedTeam.some(p=>p.isLegendary);
   const taken=new Set(selectedTeam.map(p=>p.id));
+  const enemyTeams=[];
+  for(let s=1;s<ffaCount;s++){
+    const ePicks=pickRandomEnemyTeam(taken,hasLeg);
+    ePicks.forEach(p=>taken.add(p.id));
+    enemyTeams.push(ePicks);
+  }
+  const allIds=[...selectedTeam,...enemyTeams.flat()].map(p=>p.id);
+  await Promise.race([Promise.all(allIds.map(fetchOfficialPokemonKit)),new Promise(r=>setTimeout(r,2600))]);
 
   const players=[{
     slot:0,name:'P1',color:SLOT_COLORS[0],isCpu:false,
-    team:selectedTeam.map(p=>buildCombatInstance(p,0)),
+    team:selectedTeam.map(p=>buildCombatInstance(p,0,KIT_CACHE.get(p.id))),
     activeIdx:0,ent:mkEnt(SLOT_SPAWNS[0].x,ffaCount===2?270:SLOT_SPAWNS[0].y,1),
     targetSlot:1,eliminated:false
   }];
 
-  for(let s=1;s<ffaCount;s++){
-    const ePicks=pickRandomEnemyTeam(taken,hasLeg);
-    ePicks.forEach(p=>taken.add(p.id));
-    const sp=SLOT_SPAWNS[s];
+  enemyTeams.forEach((ePicks,idx)=>{
+    const s=idx+1,sp=SLOT_SPAWNS[s];
     players.push({
       slot:s,name:`CPU ${s}`,color:SLOT_COLORS[s],isCpu:true,
-      team:ePicks.map(p=>buildCombatInstance(p,s)),
+      team:ePicks.map(p=>buildCombatInstance(p,s,KIT_CACHE.get(p.id))),
       activeIdx:0,ent:mkEnt(sp.x,ffaCount===2?270:sp.y,sp.fx),
       targetSlot:0,eliminated:false
     });
-  }
+  });
   resetArenaPlayers(players,0);
 }
 
-function launchOnlineMatchFromRoster(participants,arenaId){
+function launchOnlineMatchFromRoster(participants,arenaId,kits=null){
   NET.active=true;
   NET.inputs={};
+  if(kits){
+    for(const [id,kit] of Object.entries(kits)){
+      if(kit)KIT_CACHE.set(+id,kit);
+    }
+  }
   buildArenaBg(resolveArenaId(arenaId));
   const is2P=participants.length===2;
   const players=participants.map((part,idx)=>{
@@ -279,7 +290,7 @@ function launchOnlineMatchFromRoster(participants,arenaId){
       name:part.name,
       color:SLOT_COLORS[part.slot]||'#fff',
       isCpu:false,
-      team:teamData.map(d=>buildCombatInstance(d,part.slot)),
+      team:teamData.map(d=>buildCombatInstance(d,part.slot,kits?.[d.id]||KIT_CACHE.get(d.id))),
       activeIdx:0,
       ent:mkEnt(sp.x,is2P?270:sp.y,sp.fx),
       targetSlot:defaultTgt,
@@ -352,7 +363,7 @@ function renderDex(){
 function toggleSelect(id){
   const i=selectedTeam.findIndex(p=>p.id===id);
   if(i>=0)selectedTeam.splice(i,1);
-  else{if(selectedTeam.length>=3)return;const p=DEX_BY_ID.get(id);if(p){selectedTeam.push(p);playCry(id,'enter')}}
+  else{if(selectedTeam.length>=3)return;const p=DEX_BY_ID.get(id);if(p){selectedTeam.push(p);playCry(id,'enter');fetchOfficialPokemonKit(id)}}
   tone(520,'triangle',.07,.06);renderSlots();markSelected();
 }
 function randomTeam(withLeg){
@@ -360,6 +371,7 @@ function randomTeam(withLeg){
   if(!norm.length)return;
   selectedTeam=withLeg?[legs[Math.floor(Math.random()*legs.length)]]:[];
   while(selectedTeam.length<3){const c=norm[Math.floor(Math.random()*norm.length)];if(!selectedTeam.includes(c))selectedTeam.push(c)}
+  selectedTeam.forEach(p=>fetchOfficialPokemonKit(p.id));
   if(NET.role){
     const me=NET.roster.find(r=>r.slot===NET.mySlot);
     if(me&&me.ready){

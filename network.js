@@ -228,7 +228,7 @@ function setupGuestConn(conn){
       NET.roster=msg.roster;
       updateLobbyUI();
     }else if(msg.t==='start'){
-      launchOnlineMatchFromRoster(msg.participants,msg.arena);
+      launchOnlineMatchFromRoster(msg.participants,msg.arena,msg.kits);
     }else if(msg.t==='state'&&!G.over){
       applyHostSnapshot(msg);
     }else if(msg.t==='fx'&&!G.over){
@@ -285,7 +285,7 @@ function toggleReady(){
   }
 }
 
-function tryStartOnlineMatch(force=false){
+async function tryStartOnlineMatch(force=false){
   if(NET.role!=='host')return;
   const readyPlayers=NET.roster.filter(r=>r.ready&&r.teamIds&&r.teamIds.length===3);
   if(readyPlayers.length<2)return;
@@ -297,9 +297,13 @@ function tryStartOnlineMatch(force=false){
     name:`P${r.slot+1}`,
     teamIds:r.teamIds
   }));
+  const allIds=[...new Set(participants.flatMap(p=>p.teamIds))];
+  await Promise.race([Promise.all(allIds.map(fetchOfficialPokemonKit)),new Promise(r=>setTimeout(r,2600))]);
+  const kits={};
+  allIds.forEach(id=>{const k=KIT_CACHE.get(id);if(k)kits[id]=k});
   const arena=resolveArenaId();
   NET.roster.forEach(r=>r.ready=false);
   syncRosterToGuests();
-  broadcastNet({t:'start',participants,arena});
-  launchOnlineMatchFromRoster(participants,arena);
+  broadcastNet({t:'start',participants,arena,kits});
+  launchOnlineMatchFromRoster(participants,arena,kits);
 }

@@ -23,16 +23,17 @@ function generateMoveset(poke){
 }
 
 // Balanceamento calibrado: curva de HP e defesas mais equilibrada para lutas táticas e dinâmicas
-function buildCombatInstance(d,ownerSlot){
+function buildCombatInstance(d,ownerSlot,kit=null){
+  const k=kit||KIT_CACHE.get(d.id);
   const s=d.baseStats,L=d.isLegendary;
   const lb=L?1.14:1;
   const maxHp=Math.round((270+s.hp*2.05)*(L?1.14:1));
   const ms=L?120:100;
-  return{data:d,ownerSlot,hp:maxHp,maxHp,stamina:ms,maxStamina:ms,stDelay:0,
+  return{data:d,ownerSlot,ability:k?.ability||null,hp:maxHp,maxHp,stamina:ms,maxStamina:ms,stDelay:0,
     atk:Math.round((48+s.atk*.82)*lb),def:Math.round((48+s.def*.82)*lb),
     spa:Math.round((48+s.spa*.82)*lb),spd:Math.round((48+s.spd*.82)*lb),
     speed:Math.min(305,Math.max(160,150+s.spe*1.12*(L?1.05:1))),
-    moves:generateMoveset(d),cooldowns:[0,0,0,0],
+    moves:k?.moves?.length?buildOfficialMoveset(d,k.moves):generateMoveset(d),cooldowns:[0,0,0,0],
     status:null,statusTimer:0,confusedTimer:0,stunTimer:0,confAng:0,buffTimer:0,invulnTimer:0,dashTimer:0};
 }
 
@@ -285,16 +286,28 @@ function useMove(att,aE,def,dE,slot){
 function hit(att,aE,def,dE,m){
   if(!def||def.hp<=0)return;
   if(def.invulnTimer>0){txt(dE.x,dE.y-30,'ESQUIVOU!','#38bdf8',14);return}
+  const dAb=(def.ability||'').toLowerCase(),aAb=(att.ability||'').toLowerCase();
+  const abImmune=(dAb==='levitate'&&m.type==='ground')
+    ||(dAb==='flash fire'&&m.type==='fire')
+    ||((dAb==='water absorb'||dAb==='dry skin')&&m.type==='water')
+    ||((dAb==='volt absorb'||dAb==='motor drive'||dAb==='lightning rod')&&m.type==='electric')
+    ||(dAb==='sap sipper'&&m.type==='grass');
+  if(abImmune){netTone(160,'sine',.14,.06);txt(dE.x,dE.y-32,def.ability.toUpperCase()+'!','#38bdf8',14);return}
   const mult=combatMult(m.type,def.data.types);
   if(mult===0){netTone(160,'sine',.14,.06);txt(dE.x,dE.y-32,'IMUNE!','#cbd5e1',15);return}
   const phy=m.cat==='phy';
   let a=phy?att.atk:att.spa;const df=phy?def.def:def.spd;
   if(att.buffTimer>0)a*=1.25;
   if(att.status==='BRN'&&phy)a*=.72;
+  let abMod=1;
+  if(dAb==='thick fat'&&(m.type==='fire'||m.type==='ice'))abMod*=.7;
+  if(aAb==='technician'&&m.pwr<=60)abMod*=1.2;
+  if(aAb==='iron fist'&&m.kind==='dash')abMod*=1.15;
+  if(att.hp<att.maxHp*.35&&((aAb==='overgrow'&&m.type==='grass')||(aAb==='blaze'&&m.type==='fire')||(aAb==='torrent'&&m.type==='water')||(aAb==='swarm'&&m.type==='bug')))abMod*=1.25;
   const stab=att.data.types.includes(m.type)?1.22:1,crit=Math.random()<.07?1.3:1,vr=.95+Math.random()*.1;
   // Escala de dano calibrada para combates mais estratégicos e justos (inclusive no 4P)
   const ffaScale=G.players.length>2?.86:1;
-  const dmg=Math.max(4,Math.round(m.pwr*.39*(a/Math.max(42,df))*stab*mult*crit*vr*ffaScale));
+  const dmg=Math.max(4,Math.round(m.pwr*.39*(a/Math.max(42,df))*stab*mult*crit*vr*ffaScale*abMod));
   def.hp=Math.max(0,def.hp-dmg);
   const hCol=tCol(m.type);
   addVfx('impact',dE.x,dE.y,hCol,mult>1?.38:.28,{r:mult>1?58:40,tp:m.type,mv:m.name});

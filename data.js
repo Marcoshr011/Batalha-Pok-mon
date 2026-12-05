@@ -586,3 +586,168 @@ const POKEDEX=RAW_DEX.map(([id,name,types,s])=>({id,name,gen:getGen(id),isLegend
   baseStats:{hp:s[0],atk:s[1],def:s[2],spa:s[3],spd:s[4],spe:s[5]},
   sprite:`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`}));
 const DEX_BY_ID=new Map(POKEDEX.map(p=>[p.id,p]));
+
+/* =====================================================================
+   2.5 POKEAPI OFICIAL: GOLPES REAIS & PASSIVAS COM CACHE EM LOCALSTORAGE
+   ===================================================================== */
+const KIT_CACHE=new Map();
+const MOVE_CACHE=new Map();
+const KIT_INFLIGHT=new Map();
+const MOVE_INFLIGHT=new Map();
+const AILMENT_MAP={burn:'BRN',paralysis:'PAR',poison:'PSN',freeze:'FRZ',confusion:'CNF'};
+const PROJ_PHYS_RE=/rock-slide|stone-edge|ice-shard|leaf-blade|gunk-shot|seed-bomb|pin-missile|bone-club|bonemerang|razor-leaf/;
+
+function lsGet(k){try{const v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function fmtApiName(s){return String(s||'').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
+
+async function fetchJsonTimeout(url,ms=3500){
+  const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+  const tm=ctrl?setTimeout(()=>ctrl.abort(),ms):0;
+  try{
+    const res=await fetch(url,ctrl?{signal:ctrl.signal}:undefined);
+    if(!res.ok)return null;
+    return await res.json();
+  }catch(e){return null}
+  finally{if(tm)clearTimeout(tm)}
+}
+
+async function fetchMoveMeta(slug){
+  if(MOVE_CACHE.has(slug))return MOVE_CACHE.get(slug);
+  const saved=lsGet('pkm_mv_v1_'+slug);
+  if(saved){MOVE_CACHE.set(slug,saved);return saved}
+  if(MOVE_INFLIGHT.has(slug))return MOVE_INFLIGHT.get(slug);
+  const p=(async()=>{
+    const d=await fetchJsonTimeout(`https://pokeapi.co/api/v2/move/${slug}`,3500);
+    if(!d||!d.type||!d.damage_class)return null;
+    const enName=d.names?.find(n=>n.language?.name==='en')?.name||fmtApiName(d.name);
+    const cat=d.damage_class.name==='physical'?'phy':d.damage_class.name==='special'?'spe':'sta';
+    const ailment=AILMENT_MAP[d.meta?.ailment?.name]||null;
+    let chance=(d.meta?.ailment_chance||0)/100;
+    if(cat==='sta'&&ailment&&chance===0)chance=0.75;
+    const meta={
+      slug,
+      name:enName,
+      type:d.type.name,
+      cat,
+      power:d.power||0,
+      ailment,
+      chance,
+      healing:d.meta?.healing||0,
+      statChanges:(d.stat_changes||[]).length>0
+    };
+    MOVE_CACHE.set(slug,meta);
+    lsSet('pkm_mv_v1_'+slug,meta);
+    return meta;
+  })().finally(()=>MOVE_INFLIGHT.delete(slug));
+  MOVE_INFLIGHT.set(slug,p);
+  return p;
+}
+
+async function fetchOfficialPokemonKit(pokeId){
+  if(KIT_CACHE.has(pokeId))return KIT_CACHE.get(pokeId);
+  const saved=lsGet('pkm_kit_v1_'+pokeId);
+  if(saved&&Array.isArray(saved.moves)&&saved.moves.length){
+    KIT_CACHE.set(pokeId,saved);
+    return saved;
+  }
+  if(KIT_INFLIGHT.has(pokeId))return KIT_INFLIGHT.get(pokeId);
+  const p=(async()=>{
+    const d=await fetchJsonTimeout(`https://pokeapi.co/api/v2/pokemon/${pokeId}`,4000);
+    if(!d||!d.moves)return null;
+    const abObj=d.abilities?.find(a=>!a.is_hidden)||d.abilities?.[0];
+    const ability=abObj?fmtApiName(abObj.ability?.name):null;
+
+    const lvlMoves=[],otherMoves=[];
+    for(const m of d.moves){
+      const slug=m.move?.name;if(!slug)continue;
+      let maxLvl=-1;
+      for(const vg of m.version_group_details||[]){
+        if(vg.move_learn_method?.name==='level-up'&&vg.level_learned_at>maxLvl){
+          maxLvl=vg.level_learned_at;
+        }
+      }
+      if(maxLvl>=0)lvlMoves.push({slug,lvl:maxLvl});
+      else otherMoves.push(slug);
+    }
+    lvlMoves.sort((a,b)=>b.lvl-a.lvl);
+    const candSlugs=[...new Set([...lvlMoves.map(x=>x.slug),...otherMoves])].slice(0,18);
+    const metas=(await Promise.all(candSlugs.map(fetchMoveMeta))).filter(Boolean);
+    if(!metas.length)return null;
+    const kit={ability,moves:metas};
+    KIT_CACHE.set(pokeId,kit);
+    lsSet('pkm_kit_v1_'+pokeId,kit);
+    return kit;
+  })().finally(()=>KIT_INFLIGHT.delete(pokeId));
+  KIT_INFLIGHT.set(pokeId,p);
+  return p;
+}
+
+function mapOfficialMove(mv,role){
+  const slug=mv.slug||mv.name.toLowerCase().replace(/\s+/g,'-');
+  const lc=slug.toLowerCase();
+  if(mv.cat==='sta'){
+    if(mv.healing>0)return{name:mv.name,type:mv.type,cat:'sta',pwr:0,cd:7.6,st:32,kind:'heal',range:0,status:null,chance:0};
+    if(mv.ailment)return{name:mv.name,type:mv.type,cat:'sta',pwr:34,cd:4.2,st:22,kind:'aoe',range:145,status:mv.ailment,chance:mv.chance||.75};
+    return{name:mv.name,type:mv.type,cat:'sta',pwr:0,cd:6.2,st:26,kind:'buff',range:0,status:null,chance:0};
+  }
+  let kind='proj',range=550;
+  if(/beam|cannon|ray|pulse|hyper|roar|rend|judgment|aeroblast/.test(lc)){kind='beam';range=800}
+  else if(/quake|wave|storm|surf|discharge|blizzard|nova|eruption|void|flare|explosion|sludge/.test(lc)){kind='aoe';range=155}
+  else if(mv.cat==='phy'&&!PROJ_PHYS_RE.test(lc)){kind='dash';range=165}
+
+  let pwr=mv.power||55,cd=1.8,st=20;
+  if(role==='fast'){
+    pwr=clamp(mv.power||50,45,74);
+    cd=+(lerp(.9,1.2,(pwr-40)/35)).toFixed(2);
+    st=Math.round(lerp(12,15,(pwr-40)/35));
+  }else if(role==='main'){
+    pwr=clamp(mv.power||90,82,106);
+    cd=+(lerp(2.2,2.8,(pwr-80)/40)).toFixed(2);
+    st=Math.round(lerp(25,30,(pwr-80)/40));
+  }else if(role==='cover'){
+    pwr=clamp(mv.power||76,65,86);
+    cd=2.1;st=23;
+  }
+  return{name:mv.name,type:mv.type,cat:mv.cat,pwr,cd,st,kind,range,status:mv.ailment||null,chance:mv.chance||0};
+}
+
+function buildOfficialMoveset(poke,officialMoves){
+  const fb=generateMoveset(poke);
+  if(!officialMoves||!officialMoves.length)return fb;
+  const off=officialMoves.filter(m=>m.cat!=='sta'&&m.power>0);
+  const sta=officialMoves.filter(m=>m.cat==='sta');
+  const stab=off.filter(m=>poke.types.includes(m.type));
+
+  // 1. Golpe Rápido STAB (power 40..75)
+  const fastCand=stab.filter(m=>m.power>=40&&m.power<=75).sort((a,b)=>b.power-a.power)[0]
+    ||stab.slice().sort((a,b)=>a.power-b.power)[0];
+  const m1=fastCand?mapOfficialMove(fastCand,'fast'):fb[0];
+
+  // 2. Golpe Principal / Assinatura (power >= 80, mantendo SIGNATURE[poke.id] se existir)
+  let m2=fb[1];
+  if(!SIGNATURE[poke.id]){
+    const mainCand=stab.filter(m=>m.power>=80&&m.slug!==fastCand?.slug).sort((a,b)=>b.power-a.power)[0]
+      ||off.filter(m=>m.power>=80&&m.slug!==fastCand?.slug).sort((a,b)=>b.power-a.power)[0]
+      ||stab.filter(m=>m.slug!==fastCand?.slug).sort((a,b)=>b.power-a.power)[0];
+    if(mainCand)m2=mapOfficialMove(mainCand,'main');
+  }
+
+  // 3. Golpe de Cobertura Oficial (tipo diferente dos tipos do Pokémon)
+  const allTypes=Object.keys(CHART);let worst='normal',wm=1;
+  for(const a of allTypes){const mult=rawMult(a,poke.types);if(mult>wm){wm=mult;worst=a}}
+  const nonStab=off.filter(m=>!poke.types.includes(m.type)&&m.slug!==fastCand?.slug&&m.name!==m2.name);
+  const coverCand=nonStab.filter(m=>(CHART[m.type]?.[worst]||1)>=2).sort((a,b)=>b.power-a.power)[0]
+    ||nonStab.sort((a,b)=>b.power-a.power)[0];
+  const m3=coverCand?mapOfficialMove(coverCand,'cover'):fb[2];
+
+  // 4. Golpe Tático / Suporte Oficial (cura, buff ou status)
+  const tacCand=sta.find(m=>m.healing>0)
+    ||sta.find(m=>m.statChanges)
+    ||sta.find(m=>m.ailment)
+    ||sta[0];
+  const m4=tacCand?mapOfficialMove(tacCand,'support'):fb[3];
+
+  return[m1,m2,m3,m4];
+}
+
