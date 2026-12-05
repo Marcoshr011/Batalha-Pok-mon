@@ -584,7 +584,9 @@ const getGen=id=>id<=151?1:id<=251?2:id<=386?3:4;
 
 const POKEDEX=RAW_DEX.map(([id,name,types,s])=>({id,name,gen:getGen(id),isLegendary:LEGENDARY_IDS.has(id),types,
   baseStats:{hp:s[0],atk:s[1],def:s[2],spa:s[3],spd:s[4],spe:s[5]},
-  sprite:`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`}));
+  sprite:`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`,
+  artwork:`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`,
+  homeSprite:`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${id}.png`}));
 const DEX_BY_ID=new Map(POKEDEX.map(p=>[p.id,p]));
 
 /* =====================================================================

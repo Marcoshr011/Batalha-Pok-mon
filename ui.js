@@ -28,12 +28,17 @@ function buildHudBoxes(){
   hudEl.innerHTML=G.players.map(pl=>{
     const s=pl.slot;
     return `<div class="hud-box" id="hud-box-${s}" data-tgt="${s}">
-      <div class="hud-header">
-        <span id="hud-name-${s}">---</span>
-        <span class="hp-val" id="hud-hp-text-${s}">100/100</span>
+      <div class="hud-main">
+        <img class="hud-portrait" id="hud-img-${s}" src="" alt="">
+        <div class="hud-bars">
+          <div class="hud-header">
+            <span id="hud-name-${s}">---</span>
+            <span class="hp-val" id="hud-hp-text-${s}">100/100</span>
+          </div>
+          <div class="bar-bg"><div class="bar-fill" id="hud-hp-bar-${s}" style="width:100%"></div></div>
+          <div class="bar-bg stamina"><div class="bar-fill" id="hud-st-bar-${s}" style="width:100%;background:var(--blue)"></div></div>
+        </div>
       </div>
-      <div class="bar-bg"><div class="bar-fill" id="hud-hp-bar-${s}" style="width:100%"></div></div>
-      <div class="bar-bg stamina"><div class="bar-fill" id="hud-st-bar-${s}" style="width:100%;background:var(--blue)"></div></div>
       <div class="team-dots" id="hud-bench-${s}"></div>
     </div>`;
   }).join('');
@@ -61,7 +66,8 @@ function buildMoves(p,e){
   }).join('');
 }
 
-const pill=(i,idx,act,sw)=>`<div class="dot-pill${idx===act?' active':''}${i.hp<=0?' fainted':''}"${sw?` data-sw="${idx}"`:''}>${i.data.name}</div>`;
+const BALL_URL=leg=>`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${leg?'master-ball':'poke-ball'}.png`;
+const pill=(i,idx,act,sw)=>`<div class="dot-pill${idx===act?' active':''}${i.hp<=0?' fainted':''}"${sw?` data-sw="${idx}"`:''}><img class="dot-ball" src="${BALL_URL(i.data.isLegendary)}" alt=""><span>${i.data.name}</span></div>`;
 
 function hud(){
   const me=myPlayer(),p=myPoke();
@@ -83,6 +89,12 @@ function hud(){
     const L=inst.data.isLegendary,pct=pl.eliminated?0:Math.max(0,inst.hp/inst.maxHp*100);
     const isTgt=tgt&&tgt.slot===s&&s!==G.mySlot&&!pl.eliminated;
     setC(`hud-box-${s}`,'hud-box'+(L?' legendary-hud':'')+(isTgt?' targeted-hud':'')+(pl.eliminated?' eliminated-hud':''));
+    const imgEl=el(`hud-img-${s}`);
+    if(imgEl&&imgEl._id!==inst.data.id){
+      imgEl._id=inst.data.id;
+      imgEl.onerror=()=>{if(imgEl.src!==inst.data.artwork)imgEl.src=inst.data.artwork;else imgEl.onerror=null};
+      imgEl.src=inst.data.homeSprite||inst.data.artwork;
+    }
     const tags=(!pl.eliminated&&inst.status?`<span class="st-tag">[${inst.status}]</span>`:'')+(!pl.eliminated&&inst.confusedTimer>0?'<span class="st-tag" style="color:#fde047">[CNF]</span>':'');
     const badge=`<span class="p-tag" style="background:${pl.color}">${pl.name}</span>`;
     setH(`hud-name-${s}`,badge+(L?'★ ':'')+inst.data.name+tags);
@@ -195,6 +207,16 @@ function endGame(winnerSlot,winnerName,fromNet=false){
     broadcastNet({t:'end',winnerSlot,winnerName});
   }
   const iWon=winnerSlot===G.mySlot;
+  const wPl=getPlayer(winnerSlot);
+  const wPoke=activePoke(wPl)||wPl?.team?.find(x=>x.hp>0)||wPl?.team?.[0];
+  let artEl=$('end-art');
+  if(!artEl){
+    artEl=document.createElement('img');
+    artEl.id='end-art';
+    $('end-title').parentNode.insertBefore(artEl,$('end-title'));
+  }
+  if(wPoke){artEl.src=wPoke.data.artwork;artEl.alt=wPoke.data.name;artEl.style.display='block'}
+  else artEl.style.display='none';
   $('end-title').textContent=iWon?'🏆 VITÓRIA!':`💀 ${winnerName} VENCEU!`;
   $('end-desc').textContent=iWon
     ?'Você foi o último treinador de pé na arena!'
@@ -331,8 +353,8 @@ let selectedTeam=[];
 function renderSlots(){
   $('team-slots').innerHTML=[0,1,2].map(i=>{
     const p=selectedTeam[i];
-    return p?`<div class="slot filled${p.isLegendary?' legendary-slot':''}"><img src="${p.sprite}" alt="${p.name}"><div class="slot-info"><div style="font-weight:800">${p.isLegendary?'★ ':''}${p.name}</div><div style="color:var(--muted);font-size:.68rem">${p.types.map(tName).join('/')}</div></div><button class="slot-remove" data-i="${i}">×</button></div>`
-      :`<div class="slot"><div style="color:var(--muted);font-size:.76rem;width:100%;text-align:center">Slot ${i+1}</div></div>`;
+    return p?`<div class="slot filled${p.isLegendary?' legendary-slot':''}"><img src="${p.artwork}" alt="${p.name}"><div class="slot-info"><div style="font-weight:800">${p.isLegendary?'★ ':''}${p.name}</div><div style="color:var(--muted);font-size:.68rem">${p.types.map(tName).join('/')}</div></div><button class="slot-remove" data-i="${i}">×</button></div>`
+      :`<div class="slot"><img class="slot-empty-ball" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poke-ball.png" alt=""><div style="color:var(--muted);font-size:.76rem;flex:1;text-align:center">Slot ${i+1}</div></div>`;
   }).join('');
   const ok=selectedTeam.length===3;
   $('start-btn').disabled=!ok;
@@ -356,7 +378,7 @@ function renderDex(){
     (!q||p.name.toLowerCase().includes(q)||String(p.id).padStart(3,'0').includes(q))
   ).map(p=>{
     const bst=Object.values(p.baseStats).reduce((a,b)=>a+b,0);
-    return `<div class="poke-card${p.isLegendary?' legendary':''}" data-id="${p.id}"><span class="dex-num">#${String(p.id).padStart(3,'0')}</span>${p.isLegendary?'<span class="leg-badge">★ LENDÁRIO</span>':''}<img src="${p.sprite}" loading="lazy" alt="${p.name}"><div class="poke-name">${p.name}</div><div class="types">${p.types.map(t=>`<span class="type-badge" style="background:${tCol(t)}">${tName(t)}</span>`).join('')}</div><div class="mini-stats">Poder: ${bst}</div></div>`;
+    return `<div class="poke-card${p.isLegendary?' legendary':''}" data-id="${p.id}"><span class="dex-num">#${String(p.id).padStart(3,'0')}</span>${p.isLegendary?'<span class="leg-badge">★ LENDÁRIO</span>':''}<img src="${p.artwork}" loading="lazy" alt="${p.name}"><div class="poke-name">${p.name}</div><div class="types">${p.types.map(t=>`<span class="type-badge" style="background:${tCol(t)}">${tName(t)}</span>`).join('')}</div><div class="mini-stats">Poder: ${bst}</div></div>`;
   }).join('');
   markSelected();
 }

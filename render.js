@@ -33,7 +33,7 @@ function drawLightBeams(g,col1,col2){
 }
 
 function drawPerspectiveFloorGrid(g,lineCol,bandA,bandB,cols=10,rows=7){
-  // Faixas horizontais com espaçamento em perspectiva
+  // Faixas horizontais com espaçamento em perspectiva + brilho atmosférico de horizonte
   for(let r=0;r<rows;r++){
     const y0=lerp(HY,H,Math.pow(r/rows,1.55));
     const y1=lerp(HY,H,Math.pow((r+1)/rows,1.55));
@@ -48,6 +48,11 @@ function drawPerspectiveFloorGrid(g,lineCol,bandA,bandB,cols=10,rows=7){
     const xb=(c/cols)*W;
     g.beginPath();g.moveTo(projX(xb,HY),HY);g.lineTo(xb,H);g.stroke();
   }
+  // Névoa suave de profundidade no horizonte (y = HY..HY+90)
+  const hz=g.createLinearGradient(0,HY,0,HY+95);
+  hz.addColorStop(0,'rgba(255,255,255,.10)');
+  hz.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=hz;g.fillRect(0,HY,W,95);
 }
 
 const ARENAS={
