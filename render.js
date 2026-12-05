@@ -403,6 +403,69 @@ function getPokeTexture(d){
   return tex;
 }
 
+const MODEL_CACHE={};
+function loadPokemon3DModel(pokeId,isLeg,rig){
+  const Loader=window.THREE_GLTFLoader||(typeof THREE!=='undefined'&&THREE.GLTFLoader);
+  if(!Loader)return;
+  if(!MODEL_CACHE[pokeId]){
+    const url=`https://raw.githubusercontent.com/Sudhanshu-Ambastha/Pokemon-3D/main/models/glb/regular/${pokeId}.glb`;
+    MODEL_CACHE[pokeId]={
+      status:'loading',
+      buf:null,
+      promise:fetch(url).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()}).then(buf=>{
+        MODEL_CACHE[pokeId].status='ready';
+        MODEL_CACHE[pokeId].buf=buf;
+        return buf;
+      }).catch(()=>{
+        MODEL_CACHE[pokeId].status='error';
+        return null;
+      })
+    };
+  }
+  const entry=MODEL_CACHE[pokeId];
+  if(entry.status==='error')return;
+  const mount=buf=>{
+    if(!buf||rig.modelId!==pokeId)return;
+    try{
+      const loader=new Loader();
+      loader.parse(buf,'',gltf=>{
+        if(rig.modelId!==pokeId)return;
+        const model=gltf.scene;
+        const box=new THREE.Box3().setFromObject(model);
+        const size=new THREE.Vector3(),center=new THREE.Vector3();
+        box.getSize(size);box.getCenter(center);
+        const targetH=isLeg?2.7:2.2;
+        const s=targetH/Math.max(0.1,size.y);
+        model.scale.setScalar(s);
+        model.position.set(-center.x*s,-box.min.y*s,-center.z*s);
+        const meshes=[];
+        model.traverse(o=>{
+          if(o.isMesh){
+            o.castShadow=true;
+            o.receiveShadow=true;
+            if(o.material){
+              o.material=o.material.clone();
+              meshes.push(o.material);
+            }
+          }
+        });
+        clearGroup(rig.modelPivot);
+        rig.modelPivot.add(model);
+        rig.meshes=meshes;
+        rig.modelLoadedId=pokeId;
+        rig.modelPivot.visible=true;
+        rig.spriteMesh.visible=false;
+        if(gltf.animations&&gltf.animations.length>0){
+          rig.mixer=new THREE.AnimationMixer(model);
+          rig.mixer.clipAction(gltf.animations[0]).play();
+        }
+      },()=>{});
+    }catch(e){}
+  };
+  if(entry.status==='ready'&&entry.buf)mount(entry.buf);
+  else entry.promise.then(mount);
+}
+
 const fighterRigs=Array.from({length:4},()=>{
   const root=new THREE.Group();
   const shadow=new THREE.Mesh(GEO.circle,getBasicMat('#000000',0.48));
@@ -429,6 +492,10 @@ const fighterRigs=Array.from({length:4},()=>{
   spriteMesh.rotation.x=-0.22;
   root.add(spriteMesh);
 
+  const modelPivot=new THREE.Group();
+  modelPivot.visible=false;
+  root.add(modelPivot);
+
   const iceShell=new THREE.Mesh(GEO.oct,new THREE.MeshStandardMaterial({color:0x7dd3fc,emissive:0x0284c7,emissiveIntensity:0.5,transparent:true,opacity:0.48,roughness:0.1}));
   iceShell.visible=false;
   root.add(iceShell);
@@ -439,7 +506,7 @@ const fighterRigs=Array.from({length:4},()=>{
 
   root.visible=false;
   fightersGroup.add(root);
-  return {root,shadow,ring,legRing,tgtRing,spriteMesh,spriteMat,iceShell,buffRing};
+  return {root,shadow,ring,legRing,tgtRing,spriteMesh,spriteMat,modelPivot,modelId:0,modelLoadedId:0,mixer:null,meshes:[],yaw:0,iceShell,buffRing};
 });
 
 // ================= INDICADOR DE MIRA / ALCANCE 3D =================
@@ -585,26 +652,77 @@ function render(a){
     }
 
     rig.root.position.set(wx,0,wz);
-    const sz=L?3.7:3.0;
-    const tex=getPokeTexture(inst.data);
-    if(rig.spriteMat.map!==tex){rig.spriteMat.map=tex;rig.spriteMat.needsUpdate=true}
+    if(rig.modelId!==inst.data.id){
+      rig.modelId=inst.data.id;
+      rig.modelLoadedId=0;
+      clearGroup(rig.modelPivot);
+      rig.mixer=null;
+      rig.meshes=[];
+      rig.modelPivot.visible=false;
+      rig.spriteMesh.visible=true;
+      loadPokemon3DModel(inst.data.id,L,rig);
+    }
+    if(rig.mixer)rig.mixer.update(dt);
 
     const elemCol=tCol(inst.data.types[0]);
-    if(n.flash>0){
-      rig.spriteMat.emissive.setHex(0xffffff);
-      rig.spriteMat.emissiveIntensity=0.85;
-    }else if(n.atkT>0){
-      rig.spriteMat.emissive.set(elemCol);
-      rig.spriteMat.emissiveIntensity=0.45;
-    }else{
-      rig.spriteMat.emissive.setHex(0x000000);
-      rig.spriteMat.emissiveIntensity=0;
-    }
-    rig.spriteMat.opacity=inst.invulnTimer>0?0.55:1;
+    if(rig.modelLoadedId===inst.data.id){
+      rig.spriteMesh.visible=false;
+      rig.modelPivot.visible=true;
 
-    rig.spriteMesh.position.set(lungeX,sz*0.48+jumpY,lungeZ);
-    rig.spriteMesh.scale.set((n.fx>0?-1:1)*sz*sxScale,sz*syScale,1);
-    rig.spriteMesh.rotation.z=tiltZ;
+      // Rotação 360° suave no eixo Y encarando direção / alvo
+      let targetYaw=n.fx>=0?Math.PI*0.5:-Math.PI*0.5;
+      if(n.atkT>0&&(n.ax||n.ay))targetYaw=Math.atan2(n.ax,n.ay);
+      else if(spd>0.15)targetYaw=Math.atan2(n.x-n.px,n.y-n.py);
+      else if(myTgt&&myTgt.slot!==pl.slot)targetYaw=Math.atan2(to3DX(myTgt.ent.x)-wx,to3DZ(myTgt.ent.y)-wz);
+      let dYaw=targetYaw-rig.yaw;
+      while(dYaw>Math.PI)dYaw-=Math.PI*2;
+      while(dYaw<-Math.PI)dYaw+=Math.PI*2;
+      rig.yaw+=dYaw*Math.min(1,dt*14);
+
+      const atkArc=n.atkT>0?Math.sin(clamp(n.atkT/0.36,0,1)*Math.PI):0;
+      const pitchX=n.atkT>0&&n.atkCat==='phy'?0.36*atkArc:spd>0.35?0.18:0;
+      rig.modelPivot.position.set(lungeX,jumpY,lungeZ);
+      rig.modelPivot.rotation.set(pitchX,rig.yaw,0);
+      rig.modelPivot.scale.set(1,1,1);
+
+      // Flash de dano (vermelho/branco) ou brilho elemental em golpes especiais
+      for(let mi=0;mi<rig.meshes.length;mi++){
+        const mat=rig.meshes[mi];
+        if(!mat.emissive)continue;
+        if(n.flash>0){
+          mat.emissive.setHex(0xff3333);
+          mat.emissiveIntensity=0.85;
+        }else if(n.atkT>0&&n.atkCat!=='phy'){
+          mat.emissive.set(elemCol);
+          mat.emissiveIntensity=0.55;
+        }else{
+          mat.emissive.setHex(0x000000);
+          mat.emissiveIntensity=0;
+        }
+      }
+    }else{
+      rig.spriteMesh.visible=true;
+      rig.modelPivot.visible=false;
+      const sz=L?3.7:3.0;
+      const tex=getPokeTexture(inst.data);
+      if(rig.spriteMat.map!==tex){rig.spriteMat.map=tex;rig.spriteMat.needsUpdate=true}
+      if(n.flash>0){
+        rig.spriteMat.emissive.setHex(0xffffff);
+        rig.spriteMat.emissiveIntensity=0.85;
+      }else if(n.atkT>0){
+        rig.spriteMat.emissive.set(elemCol);
+        rig.spriteMat.emissiveIntensity=0.45;
+      }else{
+        rig.spriteMat.emissive.setHex(0x000000);
+        rig.spriteMat.emissiveIntensity=0;
+      }
+      rig.spriteMat.opacity=inst.invulnTimer>0?0.55:1;
+      rig.spriteMesh.position.set(lungeX,sz*0.48+jumpY,lungeZ);
+      rig.spriteMesh.scale.set((n.fx>0?-1:1)*sz*sxScale,sz*syScale,1);
+      rig.spriteMesh.rotation.z=tiltZ;
+    }
+
+    const sz=L?3.7:3.0;
 
     // Sombra no chão encolhe levemente quando salta alto
     const shScale=Math.max(0.55,(L?1.35:1.1)-jumpY*0.18);

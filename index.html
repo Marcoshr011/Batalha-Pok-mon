@@ -10,6 +10,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=3">
 <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+  import { GLTFLoader } from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+  window.THREE_GLTFLoader = GLTFLoader;
+</script>
 </head>
 <body>
 
@@ -123,7 +130,7 @@
 <script src="audio.js?v=3"></script>
 <script src="network.js?v=3"></script>
 <script src="combat.js?v=3"></script>
-<script src="render.js?v=4"></script>
+<script src="render.js?v=5"></script>
 <script src="ui.js?v=3"></script>
 </body>
 </html>
