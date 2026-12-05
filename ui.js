@@ -29,10 +29,13 @@ function buildHudBoxes(){
     const s=pl.slot;
     return `<div class="hud-box" id="hud-box-${s}" data-tgt="${s}" style="--pcol:${pl.color}">
       <div class="hud-main">
-        <img class="hud-portrait" id="hud-img-${s}" src="" alt="">
+        <div class="hud-portrait-wrap">
+          <img class="hud-portrait" id="hud-img-${s}" src="" alt="">
+          <span class="p-tag" style="background:${pl.color}">${pl.name}</span>
+        </div>
         <div class="hud-bars">
           <div class="hud-header">
-            <span id="hud-name-${s}">---</span>
+            <span class="hud-pname" id="hud-name-${s}">---</span>
             <span class="hp-val" id="hud-hp-text-${s}">100/100</span>
           </div>
           <div class="bar-bg"><div class="bar-fill" id="hud-hp-bar-${s}" style="width:100%"></div></div>
@@ -53,17 +56,17 @@ function buildMoves(p,e){
   $('moves-panel').innerHTML=p.moves.map((m,i)=>{
     const x=m.kind==='heal'||m.kind==='buff'||!e?1:combatMult(m.type,e.data.types);
     const b=x===0?'<span class="eff-tag eff-immune">0x IMUNE</span>':x>1?`<span class="eff-tag eff-super">${x>=2?'4x':'2x'} EFETIVO</span>`:x<1?'<span class="eff-tag eff-weak">½ FRACO</span>':'';
-    const c=tCol(m.type);
-    return `<button class="move-btn" id="mv-${i}" data-mv="${i}" onmouseenter="G.hoveredMove=${i}" onmouseleave="G.hoveredMove=-1" style="border-color:${c};background:linear-gradient(135deg,${c}55 0%,#0f172a 85%)">
+    const c=tCol(m.type),tn=tName(m.type);
+    return `<button class="move-btn" id="mv-${i}" data-mv="${i}" onmouseenter="G.hoveredMove=${i}" onmouseleave="G.hoveredMove=-1" style="--move-col:${c}">
       <i class="cd-bar" id="cd-${i}"></i>
-      <span class="move-bg-icon">${TYPE_ICON[m.type]||'⚡'}</span>
+      <span class="move-bg-icon">${TYPE_ICON[m.type]||'⚡'} <b>${tn}</b></span>
       <div class="move-top">
         <span class="move-name">${m.name}</span>
-        <span class="move-key">${i+1}</span>
+        <span class="move-key">[${i+1}]</span>
       </div>
       <div class="move-bottom">
-        <span><span class="type-badge" style="background:${c}">${tName(m.type)}</span> • ${rangeLabel(m)}</span>
-        <span>⚡${m.st} ${b}</span>
+        <span><span class="type-badge" style="background:${c}">${tn}</span> • ${rangeLabel(m)}</span>
+        <span class="move-st">⚡${m.st} ${b}</span>
       </div>
     </button>`;
   }).join('');
@@ -99,8 +102,7 @@ function hud(){
       imgEl.src=inst.data.homeSprite||inst.data.artwork;
     }
     const tags=(!pl.eliminated&&inst.status?`<span class="st-tag">[${inst.status}]</span>`:'')+(!pl.eliminated&&inst.confusedTimer>0?'<span class="st-tag" style="color:#fde047">[CNF]</span>':'');
-    const badge=`<span class="p-tag" style="background:${pl.color}">${pl.name}</span>`;
-    setH(`hud-name-${s}`,badge+(L?'★ ':'')+inst.data.name+tags);
+    setH(`hud-name-${s}`,(L?'★ ':'')+inst.data.name+tags);
     setT(`hud-hp-text-${s}`,pl.eliminated?'ELIMINADO':`HP ${Math.ceil(inst.hp)}/${inst.maxHp}`);
     setW(`hud-hp-bar-${s}`,pct,pct>50?'var(--green)':pct>25?'var(--yellow)':'var(--red)');
     setW(`hud-st-bar-${s}`,pl.eliminated?0:inst.stamina/inst.maxStamina*100);
