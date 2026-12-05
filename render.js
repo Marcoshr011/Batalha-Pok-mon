@@ -11,265 +11,387 @@ function mkRng(seed){
   return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
 }
 
+const HY=115,VPX=480,VPY=-120;
+const projX=(xb,y)=>VPX+(xb-VPX)*((y-VPY)/(H-VPY));
+const getDepthScale=y=>lerp(.78,1.18,clamp((y-40)/460,0,1));
+
+function drawLightBeams(g,col1,col2){
+  g.save();
+  g.globalCompositeOperation='lighter';
+  const beams=[[120,0,260,310,H],[420,0,540,580,H],[760,0,890,680,H]];
+  beams.forEach(([x1,y1,x2,bx,by],idx)=>{
+    const gr=g.createLinearGradient((x1+x2)/2,y1,bx,by);
+    gr.addColorStop(0,idx%2?col2:col1);
+    gr.addColorStop(.75,'rgba(255,255,255,.02)');
+    gr.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=gr;
+    g.beginPath();
+    g.moveTo(x1,y1);g.lineTo(x2,y1);g.lineTo(bx+95,by);g.lineTo(bx-95,by);
+    g.closePath();g.fill();
+  });
+  g.restore();
+}
+
+function drawPerspectiveFloorGrid(g,lineCol,bandA,bandB,cols=10,rows=7){
+  // Faixas horizontais com espaçamento em perspectiva
+  for(let r=0;r<rows;r++){
+    const y0=lerp(HY,H,Math.pow(r/rows,1.55));
+    const y1=lerp(HY,H,Math.pow((r+1)/rows,1.55));
+    g.fillStyle=r%2?bandA:bandB;
+    g.fillRect(0,y0,W,y1-y0);
+    g.strokeStyle=lineCol;g.lineWidth=1;
+    g.beginPath();g.moveTo(0,y0);g.lineTo(W,y0);g.stroke();
+  }
+  // Linhas convergindo para o ponto de fuga (480, -120)
+  g.strokeStyle=lineCol;g.lineWidth=1.2;
+  for(let c=-2;c<=cols+2;c++){
+    const xb=(c/cols)*W;
+    g.beginPath();g.moveTo(projX(xb,HY),HY);g.lineTo(xb,H);g.stroke();
+  }
+}
+
 const ARENAS={
   gym:{
     name:'Ginásio de Batalha',
-    bgFill:'#0d1626',
+    bgFill:'#0b1324',
     draw(g){
-      const gr=g.createLinearGradient(0,0,0,H);
-      gr.addColorStop(0,'#131e33');gr.addColorStop(.5,'#192844');gr.addColorStop(1,'#10192b');
-      g.fillStyle=gr;g.fillRect(0,0,W,H);
+      const rnd=mkRng(777);
+      // 1. Paredão de Fundo (y = 0..115): Arquibancadas + Placar Luminoso
+      const wall=g.createLinearGradient(0,0,0,HY);
+      wall.addColorStop(0,'#090f1d');wall.addColorStop(1,'#16223b');
+      g.fillStyle=wall;g.fillRect(0,0,W,HY);
 
-      // Faixas sutis do piso do estádio
-      for(let x=0;x<W;x+=80){
-        if((x/80)%2){g.fillStyle='rgba(255,255,255,.025)';g.fillRect(x,0,80,H)}
+      for(let row=0;row<4;row++){
+        const ry=18+row*22;
+        g.fillStyle=row%2?'#172542':'#1e2f52';
+        g.fillRect(0,ry,W,20);
+        for(let sx=16;sx<W;sx+=18){
+          if(sx>345&&sx<615&&row<3)continue;
+          if(rnd()>.22){
+            g.fillStyle=['#38bdf8','#f87171','#facc15','#a78bfa','#4ade80'][Math.floor(rnd()*5)];
+            g.globalAlpha=.55;
+            g.beginPath();g.arc(sx+(row%2)*6,ry+11,4.2,0,Math.PI*2);g.fill();
+          }
+        }
+        g.globalAlpha=1;
       }
-      // Grade técnica discreta
-      g.strokeStyle='rgba(148,163,184,.07)';g.lineWidth=1;
-      for(let x=0;x<=W;x+=60){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke()}
-      for(let y=0;y<=H;y+=60){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+      // Mureta e faixa LED
+      g.fillStyle='#0f172a';g.fillRect(0,HY-12,W,12);
+      g.fillStyle='rgba(56,189,248,.45)';g.fillRect(0,HY-12,W,2.5);
 
-      // Borda oficial da quadra e áreas de treinador
-      g.strokeStyle='rgba(248,250,252,.32)';g.lineWidth=3;
-      g.strokeRect(36,34,W-72,H-68);
-      g.beginPath();g.moveTo(W/2,34);g.lineTo(W/2,H-34);g.stroke();
-      g.strokeStyle='rgba(56,189,248,.35)';g.lineWidth=2.5;
-      g.strokeRect(36,185,54,170);
-      g.strokeStyle='rgba(248,113,113,.35)';
-      g.strokeRect(W-90,185,54,170);
+      // Placar luminoso central
+      g.fillStyle='#070c18';g.strokeStyle='#38bdf8';g.lineWidth=2.5;
+      g.beginPath();g.roundRect(358,10,244,68,8);g.fill();g.stroke();
+      g.fillStyle='rgba(56,189,248,.14)';g.fillRect(366,18,228,52);
+      g.fillStyle='#ffcb05';g.font='900 16px "Segoe UI",sans-serif';g.textAlign='center';
+      g.fillText('POKÉMON STADIUM',480,41);
+      g.fillStyle='#38bdf8';g.font='800 11px "Segoe UI",sans-serif';
+      g.fillText('ARENA OFICIAL • 3v3',480,60);
 
-      // Emblema Pokébola central
+      // 2. Piso em Perspectiva (y = 115..H)
+      const fl=g.createLinearGradient(0,HY,0,H);
+      fl.addColorStop(0,'#132038');fl.addColorStop(.5,'#192b4a');fl.addColorStop(1,'#101b30');
+      g.fillStyle=fl;g.fillRect(0,HY,W,H-HY);
+      drawPerspectiveFloorGrid(g,'rgba(148,163,184,.11)','rgba(255,255,255,.025)','rgba(0,0,0,.04)',10,7);
+
+      // Linhas da quadra em trapézio
+      g.strokeStyle='rgba(248,250,252,.42)';g.lineWidth=3;
+      g.beginPath();
+      g.moveTo(projX(56,128),128);g.lineTo(projX(W-56,128),128);
+      g.lineTo(W-34,H-24);g.lineTo(34,H-24);g.closePath();g.stroke();
+      g.beginPath();g.moveTo(480,128);g.lineTo(480,H-24);g.stroke();
+
+      // Emblema Pokébola em perspectiva (achatado em Y)
       g.save();
-      g.translate(480,270);
-      g.fillStyle='rgba(239,68,68,.20)';
-      g.beginPath();g.arc(0,0,108,Math.PI,0);g.closePath();g.fill();
-      g.fillStyle='rgba(248,250,252,.13)';
-      g.beginPath();g.arc(0,0,108,0,Math.PI);g.closePath();g.fill();
-      g.strokeStyle='rgba(248,250,252,.36)';g.lineWidth=4;
-      g.beginPath();g.arc(0,0,108,0,Math.PI*2);g.stroke();
-      g.lineWidth=6;
-      g.beginPath();g.moveTo(-108,0);g.lineTo(-26,0);g.moveTo(26,0);g.lineTo(108,0);g.stroke();
-      g.fillStyle='#192844';g.beginPath();g.arc(0,0,26,0,Math.PI*2);g.fill();
-      g.strokeStyle='rgba(255,203,5,.55)';g.lineWidth=4;g.stroke();
-      g.fillStyle='rgba(255,203,5,.28)';g.beginPath();g.arc(0,0,12,0,Math.PI*2);g.fill();
+      g.translate(480,325);g.scale(1,.52);
+      g.fillStyle='rgba(239,68,68,.24)';g.beginPath();g.arc(0,0,122,Math.PI,0);g.closePath();g.fill();
+      g.fillStyle='rgba(248,250,252,.15)';g.beginPath();g.arc(0,0,122,0,Math.PI);g.closePath();g.fill();
+      g.strokeStyle='rgba(248,250,252,.42)';g.lineWidth=5;g.beginPath();g.arc(0,0,122,0,Math.PI*2);g.stroke();
+      g.lineWidth=7;g.beginPath();g.moveTo(-122,0);g.lineTo(-30,0);g.moveTo(30,0);g.lineTo(122,0);g.stroke();
+      g.fillStyle='#192b4a';g.beginPath();g.arc(0,0,30,0,Math.PI*2);g.fill();
+      g.strokeStyle='rgba(255,203,5,.7)';g.lineWidth=5;g.stroke();
       g.restore();
 
-      // Holofotes do ginásio
-      [[140,70,'rgba(56,189,248,.16)'],[820,70,'rgba(248,113,113,.16)'],[480,240,'rgba(255,250,220,.14)']].forEach(([sx,sy,c])=>{
-        const sp=g.createRadialGradient(sx,sy,10,sx,sy,320);
-        sp.addColorStop(0,c);sp.addColorStop(1,'rgba(0,0,0,0)');
-        g.fillStyle=sp;g.fillRect(0,0,W,H);
+      // 3. Pilares 2.5D nas bordas com sombra projetada
+      [[32,185],[W-32,185],[24,410],[W-24,410]].forEach(([px,py])=>{
+        const s=getDepthScale(py),w=24*s,h=86*s,dir=px<480?1:-1;
+        g.fillStyle='rgba(2,6,23,.52)';
+        g.beginPath();g.ellipse(px+dir*22*s,py+6*s,34*s,10*s,dir*.22,0,Math.PI*2);g.fill();
+        g.fillStyle='#1e293b';g.fillRect(px-w/2,py-h,w,h);
+        g.fillStyle='#334155';g.fillRect(px-w/2,py-h,w*.45,h);
+        g.fillStyle=px<480?'#38bdf8':'#f87171';
+        g.fillRect(px-w*.35,py-h+8*s,w*.7,10*s);
       });
-      const vig=g.createRadialGradient(480,270,220,480,270,590);
-      vig.addColorStop(0,'rgba(0,0,0,0)');vig.addColorStop(1,'rgba(2,6,23,.68)');
+
+      // 4. Iluminação volumétrica
+      drawLightBeams(g,'rgba(56,189,248,.10)','rgba(255,250,220,.10)');
+      const vig=g.createRadialGradient(480,300,210,480,290,590);
+      vig.addColorStop(0,'rgba(0,0,0,0)');vig.addColorStop(1,'rgba(2,6,23,.65)');
       g.fillStyle=vig;g.fillRect(0,0,W,H);
     }
   },
   forest:{
     name:'Floresta Viridian',
-    bgFill:'#0d1e12',
+    bgFill:'#09180d',
     draw(g){
       const rnd=mkRng(1024);
-      const gr=g.createRadialGradient(480,270,40,480,270,560);
-      gr.addColorStop(0,'#224c2a');gr.addColorStop(.65,'#16351d');gr.addColorStop(1,'#0b1d10');
-      g.fillStyle=gr;g.fillRect(0,0,W,H);
+      // 1. Paredão de Fundo (y = 0..115): Troncos gigantes e copas densas
+      const sky=g.createLinearGradient(0,0,0,HY);
+      sky.addColorStop(0,'#0c2212');sky.addColorStop(1,'#1c4526');
+      g.fillStyle=sky;g.fillRect(0,0,W,HY);
 
-      // Clareira de terra batida no centro
-      const dirt=g.createRadialGradient(480,275,30,480,275,260);
-      dirt.addColorStop(0,'rgba(110,82,52,.45)');dirt.addColorStop(.7,'rgba(82,64,42,.22)');dirt.addColorStop(1,'rgba(0,0,0,0)');
-      g.fillStyle=dirt;g.beginPath();g.ellipse(480,275,310,165,0,0,Math.PI*2);g.fill();
+      for(let x=25;x<W;x+=68){
+        const tw=22+rnd()*18;
+        g.fillStyle='#2a1d14';g.fillRect(x-tw/2,16,tw,HY-16);
+        g.fillStyle='#3b291c';g.fillRect(x-tw/2,16,tw*.4,HY-16);
+      }
+      for(let x=0;x<=W;x+=48){
+        const cr=34+rnd()*16;
+        g.fillStyle='#0e2b15';g.beginPath();g.arc(x,18,cr,0,Math.PI*2);g.fill();
+        g.fillStyle='#194a24';g.beginPath();g.arc(x-6,12,cr*.75,0,Math.PI*2);g.fill();
+      }
+      g.fillStyle='#102e17';g.fillRect(0,HY-8,W,8);
 
-      // Círculo de pedras musgosas
+      // 2. Piso em Perspectiva (y = 115..H)
+      const fl=g.createLinearGradient(0,HY,0,H);
+      fl.addColorStop(0,'#17381f');fl.addColorStop(.55,'#1f4b29');fl.addColorStop(1,'#112b17');
+      g.fillStyle=fl;g.fillRect(0,HY,W,H-HY);
+      drawPerspectiveFloorGrid(g,'rgba(134,239,172,.06)','rgba(255,255,255,.02)','rgba(0,0,0,.04)',10,7);
+
+      // Clareira de terra batida em perspectiva
+      const dirt=g.createRadialGradient(480,325,25,480,325,290);
+      dirt.addColorStop(0,'rgba(116,86,54,.52)');dirt.addColorStop(.72,'rgba(82,62,38,.24)');dirt.addColorStop(1,'rgba(0,0,0,0)');
+      g.fillStyle=dirt;g.beginPath();g.ellipse(480,325,330,155,0,0,Math.PI*2);g.fill();
+
+      // Círculo de pedras musgosas em perspectiva
       for(let i=0;i<16;i++){
         const a=i*(Math.PI*2/16);
-        const rx=480+Math.cos(a)*132,ry=270+Math.sin(a)*82;
-        g.fillStyle='rgba(148,163,184,.22)';
-        g.beginPath();g.ellipse(rx,ry,14,9,a,0,Math.PI*2);g.fill();
+        const rx=480+Math.cos(a)*145,ry=325+Math.sin(a)*76;
+        const s=getDepthScale(ry);
+        g.fillStyle='rgba(148,163,184,.26)';
+        g.beginPath();g.ellipse(rx,ry,14*s,8*s,a,0,Math.PI*2);g.fill();
       }
 
-      // Tufos de grama e flores silvestres
-      for(let i=0;i<75;i++){
-        const x=40+rnd()*(W-80),y=40+rnd()*(H-80);
-        g.strokeStyle=rnd()>.5?'rgba(74,222,128,.24)':'rgba(34,197,94,.20)';
-        g.lineWidth=1.8;
-        g.beginPath();
-        g.moveTo(x,y);g.lineTo(x-4,y-8);
-        g.moveTo(x,y);g.lineTo(x+3,y-9);
-        g.stroke();
+      // Grama e flores silvestres escaladas por profundidade
+      for(let i=0;i<70;i++){
+        const x=55+rnd()*(W-110),y=HY+14+rnd()*(H-HY-28),s=getDepthScale(y);
+        g.strokeStyle=rnd()>.5?'rgba(74,222,128,.28)':'rgba(34,197,94,.22)';
+        g.lineWidth=1.6*s;
+        g.beginPath();g.moveTo(x,y);g.lineTo(x-4*s,y-8*s);g.moveTo(x,y);g.lineTo(x+3*s,y-9*s);g.stroke();
         if(rnd()>.72){
-          g.fillStyle=rnd()>.5?'rgba(250,204,21,.65)':'rgba(244,114,182,.6)';
-          g.beginPath();g.arc(x+2,y-9,2.4,0,Math.PI*2);g.fill();
+          g.fillStyle=rnd()>.5?'rgba(250,204,21,.7)':'rgba(244,114,182,.68)';
+          g.beginPath();g.arc(x+2*s,y-9*s,2.3*s,0,Math.PI*2);g.fill();
         }
       }
 
-      // Copas de árvores e arbustos nas bordas
-      const trees=[
-        [24,30,52],[95,12,42],[870,18,46],[940,42,54],
-        [18,260,44],[942,270,46],[28,510,56],[115,528,42],
-        [860,525,44],[938,505,56],[480,8,38],[480,534,38]
-      ];
-      trees.forEach(([tx,ty,tr])=>{
-        g.fillStyle='rgba(5,18,9,.55)';
-        g.beginPath();g.arc(tx+5,ty+7,tr,0,Math.PI*2);g.fill();
-        g.fillStyle='#143a1e';
-        g.beginPath();g.arc(tx,ty,tr,0,Math.PI*2);g.fill();
-        g.fillStyle='#1e522a';
-        g.beginPath();g.arc(tx-tr*.18,ty-tr*.18,tr*.72,0,Math.PI*2);g.fill();
-        g.fillStyle='rgba(134,239,172,.14)';
-        g.beginPath();g.arc(tx-tr*.28,ty-tr*.28,tr*.38,0,Math.PI*2);g.fill();
+      // 3. Árvores 2.5D nas bordas com tronco vertical e sombra projetada
+      [[34,175],[W-34,175],[26,320],[W-26,320],[32,455],[W-32,455]].forEach(([tx,ty])=>{
+        const s=getDepthScale(ty),dir=tx<480?1:-1;
+        g.fillStyle='rgba(4,14,7,.52)';
+        g.beginPath();g.ellipse(tx+dir*28*s,ty+6*s,42*s,13*s,dir*.18,0,Math.PI*2);g.fill();
+        g.fillStyle='#3b271a';g.fillRect(tx-9*s,ty-54*s,18*s,54*s);
+        g.fillStyle='#143d1f';g.beginPath();g.arc(tx,ty-62*s,34*s,0,Math.PI*2);g.fill();
+        g.fillStyle='#215e30';g.beginPath();g.arc(tx-6*s,ty-68*s,24*s,0,Math.PI*2);g.fill();
+        g.fillStyle='rgba(134,239,172,.18)';g.beginPath();g.arc(tx-10*s,ty-74*s,13*s,0,Math.PI*2);g.fill();
       });
 
-      // Raios de sol filtrados pela copa
-      const sun=g.createRadialGradient(480,220,20,480,260,520);
-      sun.addColorStop(0,'rgba(254,240,138,.18)');sun.addColorStop(.55,'rgba(0,0,0,0)');sun.addColorStop(1,'rgba(2,10,5,.65)');
-      g.fillStyle=sun;g.fillRect(0,0,W,H);
+      // 4. Raios de sol volumétricos pela copa
+      drawLightBeams(g,'rgba(254,240,138,.12)','rgba(187,247,208,.09)');
+      const vig=g.createRadialGradient(480,300,210,480,290,590);
+      vig.addColorStop(0,'rgba(0,0,0,0)');vig.addColorStop(1,'rgba(2,10,5,.65)');
+      g.fillStyle=vig;g.fillRect(0,0,W,H);
     }
   },
   desert:{
     name:'Deserto Escaldante',
-    bgFill:'#3a220e',
+    bgFill:'#2e1908',
     draw(g){
       const rnd=mkRng(2048);
-      const gr=g.createLinearGradient(0,0,W,H);
-      gr.addColorStop(0,'#8c5725');gr.addColorStop(.5,'#ad6f32');gr.addColorStop(1,'#704119');
-      g.fillStyle=gr;g.fillRect(0,0,W,H);
+      // 1. Paredão de Fundo (y = 0..115): Céu dourado, pirâmides e falésias de arenito
+      const sky=g.createLinearGradient(0,0,0,HY);
+      sky.addColorStop(0,'#7c3aed22');sky.addColorStop(0,'#5b2c10');sky.addColorStop(.55,'#b46524');sky.addColorStop(1,'#d99142');
+      g.fillStyle=sky;g.fillRect(0,0,W,HY);
 
-      // Ondulações das dunas de areia
-      for(let y=30;y<H;y+=44){
-        g.strokeStyle=y%88===30?'rgba(254,215,170,.12)':'rgba(67,20,7,.12)';
-        g.lineWidth=12;
-        g.beginPath();
-        for(let x=0;x<=W;x+=40){
-          const wy=y+Math.sin(x*.012+y*.03)*14;
-          if(x===0)g.moveTo(x,wy);else g.lineTo(x,wy);
-        }
-        g.stroke();
-      }
+      // Pirâmides no horizonte
+      [[210,96,95],[490,94,120],[760,98,88]].forEach(([px,py,pw])=>{
+        g.fillStyle='#8c5020';
+        g.beginPath();g.moveTo(px-pw,py);g.lineTo(px,py-pw*.62);g.lineTo(px+pw,py);g.closePath();g.fill();
+        g.fillStyle='#b87234';
+        g.beginPath();g.moveTo(px-pw,py);g.lineTo(px,py-pw*.62);g.lineTo(px-6,py);g.closePath();g.fill();
+      });
+      // Falésias de arenito na linha do horizonte
+      g.fillStyle='#783f15';
+      g.beginPath();g.moveTo(0,HY);
+      for(let x=0;x<=W;x+=60)g.lineTo(x,HY-18-Math.sin(x*.02)*10);
+      g.lineTo(W,HY);g.closePath();g.fill();
 
-      // Ruína circular de arenito no centro
+      // 2. Piso em Perspectiva (y = 115..H)
+      const fl=g.createLinearGradient(0,HY,0,H);
+      fl.addColorStop(0,'#9e6129');fl.addColorStop(.55,'#ba7939');fl.addColorStop(1,'#7d481b');
+      g.fillStyle=fl;g.fillRect(0,HY,W,H-HY);
+      drawPerspectiveFloorGrid(g,'rgba(254,215,170,.12)','rgba(255,237,213,.03)','rgba(67,20,7,.05)',10,7);
+
+      // Ruína circular de arenito em perspectiva
       g.save();
-      g.translate(480,270);
-      g.fillStyle='rgba(120,74,34,.42)';
-      g.beginPath();g.arc(0,0,124,0,Math.PI*2);g.fill();
-      g.strokeStyle='rgba(253,230,138,.28)';g.lineWidth=3;
-      g.beginPath();g.arc(0,0,124,0,Math.PI*2);g.stroke();
-      g.beginPath();g.arc(0,0,84,0,Math.PI*2);g.stroke();
+      g.translate(480,325);g.scale(1,.52);
+      g.fillStyle='rgba(120,74,34,.45)';g.beginPath();g.arc(0,0,136,0,Math.PI*2);g.fill();
+      g.strokeStyle='rgba(254,240,138,.36)';g.lineWidth=4;g.stroke();
+      g.beginPath();g.arc(0,0,92,0,Math.PI*2);g.stroke();
       for(let i=0;i<8;i++){
         const a=i*Math.PI/4;
-        g.beginPath();g.moveTo(Math.cos(a)*84,Math.sin(a)*84);g.lineTo(Math.cos(a)*124,Math.sin(a)*124);g.stroke();
+        g.beginPath();g.moveTo(Math.cos(a)*92,Math.sin(a)*92);g.lineTo(Math.cos(a)*136,Math.sin(a)*136);g.stroke();
       }
       g.restore();
 
-      // Pedras e cactos nas bordas
-      for(let i=0;i<22;i++){
-        const x=rnd()>.5?(24+rnd()*90):(W-114+rnd()*90);
-        const y=36+rnd()*(H-72);
-        g.fillStyle='rgba(69,39,16,.55)';
-        g.beginPath();g.ellipse(x,y,10+rnd()*10,6+rnd()*6,rnd()*3,0,Math.PI*2);g.fill();
-      }
-      [[58,72],[902,88],[66,468],[894,458]].forEach(([cx0,cy0])=>{
-        g.fillStyle='rgba(0,0,0,.28)';g.beginPath();g.ellipse(cx0+4,cy0+14,15,6,0,0,Math.PI*2);g.fill();
-        g.fillStyle='#15803d';g.beginPath();g.roundRect(cx0-7,cy0-20,14,34,7);g.fill();
-        g.beginPath();g.roundRect(cx0-18,cy0-10,12,7,3);g.roundRect(cx0-18,cy0-18,7,14,3);g.fill();
-        g.beginPath();g.roundRect(cx0+6,cy0-6,12,7,3);g.roundRect(cx0+11,cy0-15,7,14,3);g.fill();
+      // 3. Cactos altos e pilares de arenito 2.5D nas bordas com sombra projetada
+      [[38,180],[W-38,180],[30,330],[W-30,330],[36,460],[W-36,460]].forEach(([cx0,cy0],idx)=>{
+        const s=getDepthScale(cy0),dir=cx0<480?1:-1;
+        g.fillStyle='rgba(45,18,4,.48)';
+        g.beginPath();g.ellipse(cx0+dir*24*s,cy0+6*s,34*s,10*s,dir*.2,0,Math.PI*2);g.fill();
+        if(idx%2===0){
+          g.fillStyle='#15803d';
+          g.beginPath();g.roundRect(cx0-8*s,cy0-54*s,16*s,54*s,7*s);g.fill();
+          g.beginPath();g.roundRect(cx0-22*s,cy0-38*s,15*s,8*s,4*s);g.roundRect(cx0-22*s,cy0-50*s,8*s,18*s,4*s);g.fill();
+          g.beginPath();g.roundRect(cx0+7*s,cy0-30*s,15*s,8*s,4*s);g.roundRect(cx0+14*s,cy0-44*s,8*s,20*s,4*s);g.fill();
+        }else{
+          g.fillStyle='#92400e';g.fillRect(cx0-12*s,cy0-48*s,24*s,48*s);
+          g.fillStyle='#b45309';g.fillRect(cx0-12*s,cy0-48*s,10*s,48*s);
+        }
       });
 
-      const sun=g.createRadialGradient(480,220,30,480,270,580);
-      sun.addColorStop(0,'rgba(254,243,199,.22)');sun.addColorStop(.55,'rgba(0,0,0,0)');sun.addColorStop(1,'rgba(41,18,4,.62)');
-      g.fillStyle=sun;g.fillRect(0,0,W,H);
+      // 4. Iluminação volumétrica solar
+      drawLightBeams(g,'rgba(254,243,199,.14)','rgba(253,186,116,.10)');
+      const vig=g.createRadialGradient(480,300,210,480,290,590);
+      vig.addColorStop(0,'rgba(0,0,0,0)');vig.addColorStop(1,'rgba(41,18,4,.64)');
+      g.fillStyle=vig;g.fillRect(0,0,W,H);
     }
   },
   volcano:{
     name:'Cratera Vulcânica',
-    bgFill:'#140909',
+    bgFill:'#120606',
     draw(g){
       const rnd=mkRng(4096);
-      const gr=g.createRadialGradient(480,270,40,480,270,560);
-      gr.addColorStop(0,'#291717');gr.addColorStop(.7,'#1b1010');gr.addColorStop(1,'#0d0505');
-      g.fillStyle=gr;g.fillRect(0,0,W,H);
+      // 1. Paredão de Fundo (y = 0..115): Rochas vulcânicas e cascatas de lava
+      const wall=g.createLinearGradient(0,0,0,HY);
+      wall.addColorStop(0,'#0c0505');wall.addColorStop(1,'#291212');
+      g.fillStyle=wall;g.fillRect(0,0,W,HY);
 
-      // Fissuras de lava nas bordas
-      for(let i=0;i<14;i++){
-        let x=i<7?(rnd()<.5?0:W):rnd()*W;
-        let y=i<7?rnd()*H:(rnd()<.5?0:H);
-        const tx=480+(rnd()-.5)*420,ty=270+(rnd()-.5)*220;
-        g.strokeStyle='rgba(234,88,12,.38)';g.lineWidth=7;g.lineCap='round';
-        g.beginPath();g.moveTo(x,y);g.lineTo((x+tx)/2+(rnd()-.5)*45,(y+ty)/2+(rnd()-.5)*45);g.lineTo(tx,ty);g.stroke();
-        g.strokeStyle='rgba(250,204,21,.65)';g.lineWidth=2.2;g.stroke();
+      // Silhuetas de paredões rochosos
+      g.fillStyle='#1c0d0d';
+      g.beginPath();g.moveTo(0,HY);
+      for(let x=0;x<=W;x+=48)g.lineTo(x,28+rnd()*36);
+      g.lineTo(W,HY);g.closePath();g.fill();
+
+      // Cascatas de lava escorrendo pelo paredão
+      [185,480,775].forEach(lx=>{
+        const lg=g.createLinearGradient(lx,24,lx,HY);
+        lg.addColorStop(0,'#dc2626');lg.addColorStop(.5,'#f97316');lg.addColorStop(1,'#facc15');
+        g.fillStyle=lg;g.fillRect(lx-12,24,24,HY-24);
+        g.fillStyle='rgba(254,240,138,.75)';g.fillRect(lx-4,24,8,HY-24);
+        const pool=g.createRadialGradient(lx,HY,4,lx,HY,46);
+        pool.addColorStop(0,'rgba(250,204,21,.55)');pool.addColorStop(1,'rgba(234,88,12,0)');
+        g.fillStyle=pool;g.fillRect(lx-50,HY-25,100,50);
+      });
+
+      // 2. Piso em Perspectiva (y = 115..H)
+      const fl=g.createLinearGradient(0,HY,0,H);
+      fl.addColorStop(0,'#261414');fl.addColorStop(.55,'#1d1010');fl.addColorStop(1,'#0e0606');
+      g.fillStyle=fl;g.fillRect(0,HY,W,H-HY);
+      drawPerspectiveFloorGrid(g,'rgba(249,115,22,.12)','rgba(255,255,255,.015)','rgba(0,0,0,.05)',10,7);
+
+      // Fissuras de lava convergentes no chão
+      for(let i=0;i<6;i++){
+        const xb=i<3?(70+i*110):(W-70-(i-3)*110);
+        g.strokeStyle='rgba(234,88,12,.42)';g.lineWidth=5;
+        g.beginPath();g.moveTo(projX(xb,HY+8),HY+8);g.lineTo(xb,H);g.stroke();
+        g.strokeStyle='rgba(250,204,21,.65)';g.lineWidth=1.8;g.stroke();
       }
 
-      // Arena central de obsidiana
+      // Arena central de obsidiana em perspectiva
       g.save();
-      g.translate(480,270);
-      g.fillStyle='rgba(28,18,18,.82)';
-      g.beginPath();g.arc(0,0,125,0,Math.PI*2);g.fill();
-      g.strokeStyle='rgba(249,115,22,.55)';g.lineWidth=4;g.stroke();
-      g.strokeStyle='rgba(250,204,21,.28)';g.lineWidth=2;
-      g.beginPath();g.arc(0,0,92,0,Math.PI*2);g.stroke();
+      g.translate(480,325);g.scale(1,.52);
+      g.fillStyle='rgba(24,14,14,.86)';g.beginPath();g.arc(0,0,135,0,Math.PI*2);g.fill();
+      g.strokeStyle='rgba(249,115,22,.65)';g.lineWidth=5;g.stroke();
+      g.strokeStyle='rgba(250,204,21,.35)';g.lineWidth=2.5;
+      g.beginPath();g.arc(0,0,98,0,Math.PI*2);g.stroke();
       g.restore();
 
-      // Rochas basálticas
-      for(let i=0;i<24;i++){
-        const x=30+rnd()*(W-60),y=30+rnd()*(H-60);
-        if(Math.hypot(x-480,y-270)<150)continue;
-        g.fillStyle='rgba(68,64,60,.36)';
-        g.beginPath();g.ellipse(x,y,10+rnd()*8,6+rnd()*5,rnd()*3,0,Math.PI*2);g.fill();
-      }
+      // 3. Rochas vulcânicas 2.5D nas bordas com sombra projetada
+      [[36,185],[W-36,185],[28,330],[W-28,330],[36,460],[W-36,460]].forEach(([rx,ry])=>{
+        const s=getDepthScale(ry),dir=rx<480?1:-1;
+        g.fillStyle='rgba(0,0,0,.58)';
+        g.beginPath();g.ellipse(rx+dir*22*s,ry+6*s,34*s,10*s,dir*.2,0,Math.PI*2);g.fill();
+        g.fillStyle='#292524';
+        g.beginPath();g.moveTo(rx-20*s,ry);g.lineTo(rx-8*s,ry-48*s);g.lineTo(rx+10*s,ry-42*s);g.lineTo(rx+20*s,ry);g.closePath();g.fill();
+        g.fillStyle='#44403c';
+        g.beginPath();g.moveTo(rx-20*s,ry);g.lineTo(rx-8*s,ry-48*s);g.lineTo(rx,ry);g.closePath();g.fill();
+      });
 
-      const heat=g.createRadialGradient(480,270,120,480,270,580);
-      heat.addColorStop(0,'rgba(249,115,22,.10)');heat.addColorStop(.6,'rgba(0,0,0,0)');heat.addColorStop(1,'rgba(220,38,38,.36)');
-      g.fillStyle=heat;g.fillRect(0,0,W,H);
+      // 4. Iluminação volumétrica vulcânica
+      drawLightBeams(g,'rgba(249,115,22,.12)','rgba(250,204,21,.08)');
+      const vig=g.createRadialGradient(480,300,200,480,290,590);
+      vig.addColorStop(0,'rgba(0,0,0,0)');vig.addColorStop(1,'rgba(127,29,29,.42)');
+      g.fillStyle=vig;g.fillRect(0,0,W,H);
     }
   },
   ice:{
     name:'Pico Glacial',
-    bgFill:'#091c2b',
+    bgFill:'#071724',
     draw(g){
       const rnd=mkRng(8192);
-      const gr=g.createRadialGradient(480,250,30,480,270,580);
-      gr.addColorStop(0,'#1e5273');gr.addColorStop(.6,'#123650');gr.addColorStop(1,'#091d2d');
-      g.fillStyle=gr;g.fillRect(0,0,W,H);
+      // 1. Paredão de Fundo (y = 0..115): Céu polar + Paredões de geleira cristalina
+      const sky=g.createLinearGradient(0,0,0,HY);
+      sky.addColorStop(0,'#061826');sky.addColorStop(1,'#144260');
+      g.fillStyle=sky;g.fillRect(0,0,W,HY);
 
-      // Facetas cristalinas de gelo
-      for(let i=0;i<28;i++){
-        const x=rnd()*W,y=rnd()*H,sz=45+rnd()*75;
-        g.fillStyle=rnd()>.5?'rgba(186,230,253,.07)':'rgba(56,189,248,.06)';
-        g.beginPath();
-        g.moveTo(x,y-sz*.5);g.lineTo(x+sz*.6,y);g.lineTo(x,y+sz*.5);g.lineTo(x-sz*.6,y);
-        g.closePath();g.fill();
+      // Aurora boreal sutil no fundo
+      const aur=g.createLinearGradient(100,10,860,60);
+      aur.addColorStop(0,'rgba(56,189,248,0)');aur.addColorStop(.5,'rgba(45,212,191,.18)');aur.addColorStop(1,'rgba(56,189,248,0)');
+      g.fillStyle=aur;g.fillRect(0,12,W,46);
+
+      // Paredões de geleira cristalina
+      for(let x=0;x<W;x+=54){
+        const ph=42+rnd()*48;
+        g.fillStyle='#164e63';
+        g.beginPath();g.moveTo(x-12,HY);g.lineTo(x+22,HY-ph);g.lineTo(x+58,HY);g.closePath();g.fill();
+        g.fillStyle='rgba(186,230,253,.32)';
+        g.beginPath();g.moveTo(x-12,HY);g.lineTo(x+22,HY-ph);g.lineTo(x+22,HY);g.closePath();g.fill();
       }
 
-      // Rachaduras no gelo
-      g.strokeStyle='rgba(224,242,254,.24)';g.lineWidth=1.5;
-      for(let i=0;i<16;i++){
-        let x=rnd()*W,y=rnd()*H;
-        g.beginPath();g.moveTo(x,y);
-        for(let s=0;s<4;s++){x+=(rnd()-.5)*90;y+=(rnd()-.5)*70;g.lineTo(x,y)}
-        g.stroke();
-      }
+      // 2. Piso em Perspectiva (y = 115..H)
+      const fl=g.createLinearGradient(0,HY,0,H);
+      fl.addColorStop(0,'#164866');fl.addColorStop(.55,'#1d5c82');fl.addColorStop(1,'#0d3147');
+      g.fillStyle=fl;g.fillRect(0,HY,W,H-HY);
+      drawPerspectiveFloorGrid(g,'rgba(224,242,254,.14)','rgba(224,242,254,.03)','rgba(0,0,0,.04)',10,7);
 
-      // Anel glacial central
+      // Anel glacial central em perspectiva
       g.save();
-      g.translate(480,270);
-      g.strokeStyle='rgba(186,230,253,.45)';g.lineWidth=3.5;
-      g.beginPath();g.arc(0,0,112,0,Math.PI*2);g.stroke();
-      g.strokeStyle='rgba(56,189,248,.28)';g.lineWidth=2;
-      g.beginPath();g.arc(0,0,76,0,Math.PI*2);g.stroke();
+      g.translate(480,325);g.scale(1,.52);
+      g.strokeStyle='rgba(186,230,253,.52)';g.lineWidth=4.5;
+      g.beginPath();g.arc(0,0,124,0,Math.PI*2);g.stroke();
+      g.strokeStyle='rgba(56,189,248,.34)';g.lineWidth=2.5;
+      g.beginPath();g.arc(0,0,84,0,Math.PI*2);g.stroke();
       for(let i=0;i<6;i++){
         const a=i*Math.PI/3;
-        g.beginPath();g.moveTo(Math.cos(a)*40,Math.sin(a)*40);g.lineTo(Math.cos(a)*112,Math.sin(a)*112);g.stroke();
+        g.beginPath();g.moveTo(Math.cos(a)*44,Math.sin(a)*44);g.lineTo(Math.cos(a)*124,Math.sin(a)*124);g.stroke();
       }
       g.restore();
 
-      // Bancos de neve nos cantos
-      [[0,0,95],[W,0,95],[0,H,95],[W,H,95]].forEach(([sx,sy,sr])=>{
-        const sn=g.createRadialGradient(sx,sy,10,sx,sy,sr*1.4);
-        sn.addColorStop(0,'rgba(240,249,255,.32)');sn.addColorStop(1,'rgba(240,249,255,0)');
-        g.fillStyle=sn;g.beginPath();g.arc(sx,sy,sr*1.4,0,Math.PI*2);g.fill();
+      // 3. Cristais de gelo 2.5D nas bordas com sombra projetada
+      [[36,180],[W-36,180],[28,325],[W-28,325],[36,458],[W-36,458]].forEach(([ix,iy])=>{
+        const s=getDepthScale(iy),dir=ix<480?1:-1;
+        g.fillStyle='rgba(2,12,22,.46)';
+        g.beginPath();g.ellipse(ix+dir*22*s,iy+6*s,32*s,10*s,dir*.2,0,Math.PI*2);g.fill();
+        g.fillStyle='#38bdf8';
+        g.beginPath();g.moveTo(ix-15*s,iy);g.lineTo(ix,iy-56*s);g.lineTo(ix+15*s,iy);g.closePath();g.fill();
+        g.fillStyle='rgba(224,242,254,.65)';
+        g.beginPath();g.moveTo(ix-15*s,iy);g.lineTo(ix,iy-56*s);g.lineTo(ix,iy);g.closePath();g.fill();
       });
 
-      const vig=g.createRadialGradient(480,270,220,480,270,590);
-      vig.addColorStop(0,'rgba(224,242,254,.10)');vig.addColorStop(1,'rgba(2,12,22,.62)');
+      // 4. Iluminação volumétrica polar
+      drawLightBeams(g,'rgba(186,230,253,.13)','rgba(56,189,248,.10)');
+      const vig=g.createRadialGradient(480,300,210,480,290,590);
+      vig.addColorStop(0,'rgba(0,0,0,0)');vig.addColorStop(1,'rgba(2,12,22,.62)');
       g.fillStyle=vig;g.fillRect(0,0,W,H);
     }
   }
@@ -304,36 +426,69 @@ function fighter(pl,a,t){
   const inst=activePoke(pl);
   if(!inst||inst.hp<=0)return;
   const n=pl.ent,ring=pl.color;
-  const x=lerp(n.px,n.x,a),y=lerp(n.py,n.y,a),L=inst.data.isLegendary,sc=L?104:88,img=sprite(inst.data);
+  const x=lerp(n.px,n.x,a),y=lerp(n.py,n.y,a),ds=getDepthScale(y),L=inst.data.isLegendary,sc=(L?104:88)*ds,img=sprite(inst.data);
   let ox=n.rx,oy=n.ry;
-  if(n.atkT>0){const k=Math.sin(Math.PI*(1-n.atkT/.18))*16;ox+=n.ax*k;oy+=n.ay*k}
-  const sx=x+ox,sy=y+oy,bob=inst.status==='FRZ'?0:Math.sin(t*5+n.x*.02)*2;
+  if(n.atkT>0){const k=Math.sin(Math.PI*(1-n.atkT/.18))*16*ds;ox+=n.ax*k;oy+=n.ay*k}
+  const sx=x+ox,sy=y+oy,bob=inst.status==='FRZ'?0:Math.sin(t*5+n.x*.02)*2*ds;
+  const footY=y+24*ds;
 
   if(img.complete&&img.naturalWidth){
-    for(const g of n.tr){if(g.t<=0)continue;cx.globalAlpha=Math.min(.5,g.t*2);cx.drawImage(img,g.x-sc/2,g.y-sc/2-4,sc,sc)}
-    cx.globalAlpha=1;
+    for(const g of n.tr){
+      if(g.t<=0)continue;
+      const gSc=(L?104:88)*getDepthScale(g.y);
+      cx.save();
+      cx.globalAlpha=Math.min(.5,g.t*2);
+      cx.translate(g.x,g.y);
+      if(n.fx>0)cx.scale(-1,1);
+      cx.imageSmoothingEnabled=false;
+      cx.drawImage(img,-gSc/2,-gSc/2-4*getDepthScale(g.y),gSc,gSc);
+      cx.restore();
+    }
   }
-  const lx=(x-480)*.08,k=1-Math.min(.3,Math.abs(y-250)/800);
-  cx.fillStyle='rgba(0,0,0,.45)';cx.beginPath();cx.ellipse(x+lx,y+24,28*k,11*k,0,0,7);cx.fill();
-  if(L){cx.strokeStyle=`rgba(251,191,36,${.5+.2*Math.sin(t*5)})`;cx.lineWidth=4;cx.beginPath();cx.ellipse(x,y+24,38,15,0,0,7);cx.stroke()}
-  cx.strokeStyle=ring;cx.lineWidth=2.5;cx.beginPath();cx.ellipse(x,y+24,30,12,0,0,7);cx.stroke();
+
+  // Sombra radial suave no chão (perspectiva 2.5D)
+  const lx=(x-480)*.08,sr=34*ds;
+  cx.save();
+  cx.translate(x+lx,footY);
+  cx.scale(1,.4);
+  const shGrad=cx.createRadialGradient(0,0,0,0,0,sr);
+  shGrad.addColorStop(0,'rgba(0,0,0,.58)');
+  shGrad.addColorStop(.55,'rgba(0,0,0,.28)');
+  shGrad.addColorStop(1,'rgba(0,0,0,0)');
+  cx.fillStyle=shGrad;
+  cx.beginPath();cx.arc(0,0,sr,0,7);cx.fill();
+  cx.restore();
+
+  // Aura elemental sutil no chão na cor do tipo primário
+  const elemCol=tCol(inst.data.types[0]);
+  cx.save();
+  cx.globalCompositeOperation='lighter';
+  cx.globalAlpha=.28;
+  cx.drawImage(glow(elemCol),x-38*ds,footY-16*ds,76*ds,32*ds);
+  cx.restore();
+
+  if(L){cx.strokeStyle=`rgba(251,191,36,${.5+.2*Math.sin(t*5)})`;cx.lineWidth=4*ds;cx.beginPath();cx.ellipse(x,footY,38*ds,15*ds,0,0,7);cx.stroke()}
+  cx.strokeStyle=ring;cx.lineWidth=2.5*ds;cx.beginPath();cx.ellipse(x,footY,30*ds,12*ds,0,0,7);cx.stroke();
 
   if(inst.buffTimer>0){
     cx.save();
     cx.strokeStyle=`rgba(251,191,36,${.45+.25*Math.sin(t*10)})`;
-    cx.lineWidth=2.5;
+    cx.lineWidth=2.5*ds;
     for(let b=0;b<2;b++){
-      const by=y+20-((t*45+b*24)%48);
-      cx.beginPath();cx.ellipse(x,by,26-b*4,8,0,0,7);cx.stroke();
+      const by=(y+20*ds)-((t*45+b*24)%48)*ds;
+      cx.beginPath();cx.ellipse(x,by,(26-b*4)*ds,8*ds,0,0,7);cx.stroke();
     }
     cx.restore();
   }
 
+  const tilt=clamp((n.x-n.px)*.032,-.22,.22);
   cx.save();
   if(inst.invulnTimer>0)cx.globalAlpha=.55;
   cx.translate(sx,sy+bob);
+  cx.rotate(tilt);
+  if(n.fx>0)cx.scale(-1,1);
   if(n.flash>0)cx.scale(1.12,.90);else if(n.atkT>0)cx.scale(.93,1.07);
-  if(img.complete&&img.naturalWidth){cx.imageSmoothingEnabled=false;cx.drawImage(img,-sc/2,-sc/2-4,sc,sc)}
+  if(img.complete&&img.naturalWidth){cx.imageSmoothingEnabled=false;cx.drawImage(img,-sc/2,-sc/2-4*ds,sc,sc)}
   cx.restore();
 
   if(n.flash>0){
@@ -346,28 +501,28 @@ function fighter(pl,a,t){
     if(inst.status==='BRN'){
       cx.fillStyle='rgba(249,115,22,.78)';
       for(let f=0;f<3;f++){
-        const fx=sx+Math.sin(t*8+f*2.1)*18,fy=sy-10-((t*35+f*14)%32);
-        cx.beginPath();cx.arc(fx,fy,4-(fy-(sy-42))*.05,0,7);cx.fill();
+        const fx=sx+Math.sin(t*8+f*2.1)*18*ds,fy=sy-10*ds-((t*35+f*14)%32)*ds;
+        cx.beginPath();cx.arc(fx,fy,Math.max(1.5,(4-(fy-(sy-42*ds))*.05)*ds),0,7);cx.fill();
       }
     }else if(inst.status==='PAR'){
-      cx.strokeStyle='#facc15';cx.lineWidth=2.2;
-      const px=sx+Math.cos(t*14)*20,py=sy+Math.sin(t*11)*14;
-      cx.beginPath();cx.moveTo(px-6,py-6);cx.lineTo(px+2,py);cx.lineTo(px-2,py+2);cx.lineTo(px+6,py+8);cx.stroke();
+      cx.strokeStyle='#facc15';cx.lineWidth=2.2*ds;
+      const px=sx+Math.cos(t*14)*20*ds,py=sy+Math.sin(t*11)*14*ds;
+      cx.beginPath();cx.moveTo(px-6*ds,py-6*ds);cx.lineTo(px+2*ds,py);cx.lineTo(px-2*ds,py+2*ds);cx.lineTo(px+6*ds,py+8*ds);cx.stroke();
     }else if(inst.status==='PSN'){
       cx.fillStyle='rgba(168,85,247,.82)';
       for(let f=0;f<3;f++){
-        const px=sx+Math.cos(t*4+f*2)*16,py=sy-12-((t*24+f*12)%28);
-        cx.beginPath();cx.arc(px,py,3.5,0,7);cx.fill();
+        const px=sx+Math.cos(t*4+f*2)*16*ds,py=sy-12*ds-((t*24+f*12)%28)*ds;
+        cx.beginPath();cx.arc(px,py,3.5*ds,0,7);cx.fill();
       }
     }else if(inst.status==='FRZ'){
       cx.fillStyle='rgba(56,189,248,.34)';
-      cx.strokeStyle='#bae6fd';cx.lineWidth=2.5;
+      cx.strokeStyle='#bae6fd';cx.lineWidth=2.5*ds;
       cx.beginPath();
-      cx.moveTo(sx-26,sy+20);cx.lineTo(sx-30,sy-16);cx.lineTo(sx-10,sy-36);
-      cx.lineTo(sx+14,sy-34);cx.lineTo(sx+30,sy-12);cx.lineTo(sx+24,sy+20);
+      cx.moveTo(sx-26*ds,sy+20*ds);cx.lineTo(sx-30*ds,sy-16*ds);cx.lineTo(sx-10*ds,sy-36*ds);
+      cx.lineTo(sx+14*ds,sy-34*ds);cx.lineTo(sx+30*ds,sy-12*ds);cx.lineTo(sx+24*ds,sy+20*ds);
       cx.closePath();cx.fill();cx.stroke();
-      cx.strokeStyle='rgba(255,255,255,.65)';cx.lineWidth=1.5;
-      cx.beginPath();cx.moveTo(sx-14,sy-24);cx.lineTo(sx-4,sy-8);cx.moveTo(sx+6,sy-22);cx.lineTo(sx+14,sy-4);cx.stroke();
+      cx.strokeStyle='rgba(255,255,255,.65)';cx.lineWidth=1.5*ds;
+      cx.beginPath();cx.moveTo(sx-14*ds,sy-24*ds);cx.lineTo(sx-4*ds,sy-8*ds);cx.moveTo(sx+6*ds,sy-22*ds);cx.lineTo(sx+14*ds,sy-4*ds);cx.stroke();
     }
     cx.restore();
   }
@@ -375,23 +530,23 @@ function fighter(pl,a,t){
     cx.save();
     for(let c=0;c<3;c++){
       const ca=t*5+c*2.094;
-      const ox2=sx+Math.cos(ca)*22,oy2=sy-36+Math.sin(ca)*7;
+      const ox2=sx+Math.cos(ca)*22*ds,oy2=sy-36*ds+Math.sin(ca)*7*ds;
       cx.fillStyle=c%2?'#f472b6':'#fde047';
-      cx.beginPath();cx.arc(ox2,oy2,3.5,0,7);cx.fill();
+      cx.beginPath();cx.arc(ox2,oy2,3.5*ds,0,7);cx.fill();
     }
     cx.restore();
   }
 
   // Tag discreta P1/P2/P3/P4 + Barra de HP/Stamina
-  const bw=84,bh=9,pct=Math.max(0,inst.hp/inst.maxHp),stPct=Math.max(0,inst.stamina/inst.maxStamina);
-  cx.fillStyle='rgba(0,0,0,.82)';cx.fillRect(x-bw/2-1,y-52,bw+2,bh+5);
-  cx.fillStyle=pct>.5?'#22c55e':pct>.25?'#eab308':'#ef4444';cx.fillRect(x-bw/2,y-51,bw*pct,bh);
-  cx.fillStyle='#38bdf8';cx.fillRect(x-bw/2,y-51+bh+1,bw*stPct,3);
+  const bw=84*ds,bh=9*ds,barY=y-52*ds,pct=Math.max(0,inst.hp/inst.maxHp),stPct=Math.max(0,inst.stamina/inst.maxStamina);
+  cx.fillStyle='rgba(0,0,0,.82)';cx.fillRect(x-bw/2-1,barY,bw+2,bh+5*ds);
+  cx.fillStyle=pct>.5?'#22c55e':pct>.25?'#eab308':'#ef4444';cx.fillRect(x-bw/2,barY+1,bw*pct,bh);
+  cx.fillStyle='#38bdf8';cx.fillRect(x-bw/2,barY+1+bh+1,bw*stPct,3*ds);
 
-  cx.font='900 11px "Segoe UI",sans-serif';
+  cx.font=`900 ${Math.round(11*ds)}px "Segoe UI",sans-serif`;
   cx.textAlign='center';
-  cx.fillStyle='rgba(0,0,0,.8)';cx.fillText(pl.name,x+1,y-56);
-  cx.fillStyle=ring;cx.fillText(pl.name,x,y-57);
+  cx.fillStyle='rgba(0,0,0,.8)';cx.fillText(pl.name,x+1,barY-4*ds);
+  cx.fillStyle=ring;cx.fillText(pl.name,x,barY-5*ds);
 }
 
 function aimAndRangeIndicator(a,t){
@@ -858,36 +1013,54 @@ function render(a){
   if(G.shake>.1)cx.translate((Math.random()*2-1)*G.shake,(Math.random()*2-1)*G.shake);
   cx.drawImage(bg,0,0);
 
-  if(G.arenaId==='forest'){
-    cx.save();cx.fillStyle='#bef264';
+  if(G.arenaId==='gym'){
+    cx.save();cx.fillStyle='rgba(226,232,240,.22)';
     for(let i=0;i<14;i++){
-      const fx=(i*73+Math.sin(t*.7+i)*35)%W,fy=(i*97+Math.cos(t*.9+i*2)*24)%H;
-      cx.globalAlpha=.18+.18*Math.sin(t*3+i);
-      cx.beginPath();cx.arc(fx,fy,2.2,0,7);cx.fill();
+      const depth=.45+(i/13)*.95;
+      const py=lerp(70,H-20,i/13)+Math.sin(t*.8+i)*10;
+      const px=((i*79+t*26*depth)%W);
+      cx.globalAlpha=.10+.12*Math.sin(t*2.2+i);
+      cx.beginPath();cx.arc(px,py,1.3*depth,0,7);cx.fill();
+    }
+    cx.restore();
+  }else if(G.arenaId==='forest'){
+    cx.save();cx.fillStyle='#bef264';
+    for(let i=0;i<16;i++){
+      const depth=.45+(i/15)*1.05;
+      const fy=lerp(80,H-18,i/15)+Math.cos(t*.9+i*2)*20*depth;
+      const fx=(i*73+t*18*depth+Math.sin(t*.7+i)*30*depth)%W;
+      cx.globalAlpha=.16+.20*Math.sin(t*3+i);
+      cx.beginPath();cx.arc(fx,fy,1.8*depth,0,7);cx.fill();
     }
     cx.restore();
   }else if(G.arenaId==='desert'){
-    cx.save();cx.fillStyle='rgba(254,215,170,.22)';
-    for(let i=0;i<16;i++){
-      const sx=((i*89+t*55)%W),sy=(i*67+Math.sin(t*1.2+i)*12)%H;
-      cx.fillRect(sx,sy,4,1.5);
+    cx.save();cx.fillStyle='rgba(254,215,170,.28)';
+    for(let i=0;i<18;i++){
+      const depth=.45+(i/17)*1.15;
+      const sy=lerp(90,H-16,i/17)+Math.sin(t*1.2+i)*10*depth;
+      const sx=((i*89+t*65*depth)%W);
+      cx.fillRect(sx,sy,3.6*depth,1.3*depth);
     }
     cx.restore();
   }else if(G.arenaId==='volcano'){
     cx.save();
-    for(let i=0;i<18;i++){
-      const ex=(i*61+Math.sin(t*2+i)*18)%W,ey=H-((t*42+i*47)%H);
+    for(let i=0;i<20;i++){
+      const depth=.45+(i/19)*1.1;
+      const ey=H-((t*46*depth+i*47)%H);
+      const ex=(i*61+Math.sin(t*2+i)*18*depth+W)%W;
       cx.fillStyle=i%2?'#fb923c':'#facc15';
-      cx.globalAlpha=.25+.2*Math.sin(t*5+i);
-      cx.beginPath();cx.arc(ex,ey,2,0,7);cx.fill();
+      cx.globalAlpha=.22+.22*Math.sin(t*5+i);
+      cx.beginPath();cx.arc(ex,ey,1.7*depth,0,7);cx.fill();
     }
     cx.restore();
   }else if(G.arenaId==='ice'){
     cx.save();cx.fillStyle='#e0f2fe';
-    for(let i=0;i<18;i++){
-      const ix=(i*59+Math.sin(t+i)*22)%W,iy=(t*28+i*53)%H;
-      cx.globalAlpha=.22+.15*Math.sin(t*2+i);
-      cx.beginPath();cx.arc(ix,iy,2,0,7);cx.fill();
+    for(let i=0;i<20;i++){
+      const depth=.45+(i/19)*1.1;
+      const iy=(t*32*depth+i*53)%H;
+      const ix=(i*59+Math.sin(t+i)*22*depth+W)%W;
+      cx.globalAlpha=.20+.16*Math.sin(t*2+i);
+      cx.beginPath();cx.arc(ix,iy,1.7*depth,0,7);cx.fill();
     }
     cx.restore();
   }
@@ -901,7 +1074,8 @@ function render(a){
   }
 
   aimAndRangeIndicator(a,t);
-  for(const pl of G.players)fighter(pl,a,t);
+  const sortedPlayers=[...G.players].sort((p1,p2)=>p1.ent.y-p2.ent.y);
+  for(const pl of sortedPlayers)fighter(pl,a,t);
 
   for(const q of G.proj){
     if(q.aoe){
