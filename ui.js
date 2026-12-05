@@ -277,7 +277,7 @@ async function startBattle(ffaCount=2){
     enemyTeams.push(ePicks);
   }
   const allIds=[...selectedTeam,...enemyTeams.flat()].map(p=>p.id);
-  await Promise.race([Promise.all(allIds.map(fetchOfficialPokemonKit)),new Promise(r=>setTimeout(r,2600))]);
+  await Promise.race([Promise.all(allIds.map(fetchOfficialPokemonKit)),new Promise(r=>setTimeout(r,850))]);
 
   const players=[{
     slot:0,name:'P1',color:SLOT_COLORS[0],isCpu:false,

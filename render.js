@@ -35,7 +35,7 @@ let renderer=null;
 try{
   renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});
   renderer.setSize(W,H,false);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -51,7 +51,7 @@ scene.add(hemiLight);
 const dirLight=new THREE.DirectionalLight(0xffffff,1.55);
 dirLight.position.set(10,24,14);
 dirLight.castShadow=true;
-dirLight.shadow.mapSize.set(2048,2048);
+dirLight.shadow.mapSize.set(1024,1024);
 dirLight.shadow.camera.near=2;
 dirLight.shadow.camera.far=70;
 dirLight.shadow.camera.left=-24;
@@ -69,6 +69,30 @@ scene.add(fightersGroup);
 
 const fxGroup=new THREE.Group();
 scene.add(fxGroup);
+
+const fxPool=Array.from({length:140},()=>{
+  const m=new THREE.Mesh();
+  m.visible=false;
+  fxGroup.add(m);
+  return m;
+});
+let fxIdx=0;
+function resetFxPool(){
+  for(let i=0;i<fxIdx;i++)fxPool[i].visible=false;
+  fxIdx=0;
+}
+function allocFx(geo,mat){
+  if(fxIdx>=fxPool.length)return null;
+  const m=fxPool[fxIdx++];
+  m.geometry=geo;
+  m.material=mat;
+  m.position.set(0,0,0);
+  m.rotation.set(0,0,0);
+  m.quaternion.identity();
+  m.scale.set(1,1,1);
+  m.visible=true;
+  return m;
+}
 
 const ambGroup=new THREE.Group();
 scene.add(ambGroup);
@@ -118,7 +142,9 @@ function useDynLight(x,y,z,col,intensity=5,dist=13){
 }
 
 // ================= TEXTURAS DE PISO PROCEDURAIS =================
+const FLOOR_TEX_CACHE={};
 function makeFloorTexture(id){
+  if(FLOOR_TEX_CACHE[id])return FLOOR_TEX_CACHE[id];
   const c=document.createElement('canvas');c.width=1024;c.height=640;
   const g=c.getContext('2d'),w=1024,h=640;
   if(id==='gym'){
@@ -136,7 +162,7 @@ function makeFloorTexture(id){
   }else if(id==='forest'){
     g.fillStyle='#193822';g.fillRect(0,0,w,h);
     const rnd=mkRng(101);
-    for(let i=0;i<360;i++){
+    for(let i=0;i<240;i++){
       g.fillStyle=i%3===0?'rgba(74,222,128,0.12)':i%3===1?'rgba(20,83,45,0.35)':'rgba(134,239,172,0.08)';
       g.beginPath();g.arc(rnd()*w,rnd()*h,12+rnd()*36,0,Math.PI*2);g.fill();
     }
@@ -151,7 +177,7 @@ function makeFloorTexture(id){
       for(let x=0;x<=w;x+=32)g.lineTo(x,y+Math.sin(x*0.02+y)*6);
       g.stroke();
     }
-    for(let i=0;i<180;i++){
+    for(let i=0;i<140;i++){
       g.fillStyle='rgba(69,26,3,0.12)';
       g.beginPath();g.arc(rnd()*w,rnd()*h,6+rnd()*24,0,Math.PI*2);g.fill();
     }
@@ -180,6 +206,7 @@ function makeFloorTexture(id){
   }
   const tex=new THREE.CanvasTexture(c);
   tex.colorSpace=THREE.SRGBColorSpace;
+  FLOOR_TEX_CACHE[id]=tex;
   return tex;
 }
 
@@ -352,6 +379,7 @@ function buildArenaBg(id='gym'){
     ambGroup.add(m);
     ambParts.push({m,vx:(rnd()-0.5)*1.4,vy:aid==='volcano'?1.5+rnd()*1.5:aid==='ice'||aid==='forest'?-1.1-rnd():(rnd()-0.5)*0.6,ph:rnd()*6.28});
   }
+  if(renderer)renderer.compile(scene,camera);
 }
 
 // ================= TEXTURAS DE POKÉMON & RIGS 3D =================
@@ -475,10 +503,10 @@ function render(a){
   const dt=Math.min(0.05,Math.max(0.001,t-lastRT));
   lastRT=t;
 
-  // Reset luzes dinâmicas e grupo de VFX temporários
+  // Reset luzes dinâmicas e pool de VFX temporários
   dynLightIdx=0;
   for(const l of dynLights)l.visible=false;
-  clearGroup(fxGroup);
+  resetFxPool();
 
   // Atualiza partículas ambientais da arena
   for(const p of ambParts){
@@ -621,48 +649,43 @@ function render(a){
     const qx=to3DX(q.x),qz=to3DZ(q.y);
     if(q.aoe){
       const r3=to3DS(q.radius*(1.12-q.life));
-      const ring=new THREE.Mesh(GEO.torus,getAddMat(c,Math.max(0.2,q.life*2.4)));
-      ring.rotation.x=Math.PI/2;ring.position.set(qx,0.18,qz);
-      ring.scale.set(r3,r3,0.45);
-      fxGroup.add(ring);
+      const ring=allocFx(GEO.torus,getAddMat(c,Math.max(0.2,q.life*2.4)));
+      if(ring){ring.rotation.x=Math.PI/2;ring.position.set(qx,0.18,qz);ring.scale.set(r3,r3,0.45)}
       useDynLight(qx,1.2,qz,c,3.5,10);
       continue;
     }
     if(q.beam){
       const sx=to3DX(q.sx),sz=to3DZ(q.sy);
       const bx=qx-sx,bz=qz-sz;
-      const outer=new THREE.Mesh(GEO.cyl,getAddMat(c,0.75));
-      placeBeamMesh(outer,sx,1.2,sz,qx,1.2,qz,0.52);
-      fxGroup.add(outer);
+      const outer=allocFx(GEO.cyl,getAddMat(c,0.75));
+      if(outer)placeBeamMesh(outer,sx,1.2,sz,qx,1.2,qz,0.52);
 
-      const core=new THREE.Mesh(GEO.cyl,getAddMat('#ffffff',0.95));
-      placeBeamMesh(core,sx,1.2,sz,qx,1.2,qz,0.22);
-      fxGroup.add(core);
+      const core=allocFx(GEO.cyl,getAddMat('#ffffff',0.95));
+      if(core)placeBeamMesh(core,sx,1.2,sz,qx,1.2,qz,0.22);
 
       const len=Math.hypot(bx,bz);
       const steps=Math.max(2,Math.floor(len/2.2));
       for(let s=1;s<=steps;s++){
         const u=s/(steps+1);
-        const tr=new THREE.Mesh(GEO.torus,getAddMat(c,0.85));
-        tr.position.set(lerp(sx,qx,u),1.2,lerp(sz,qz,u));
-        const pulse=0.65+0.2*Math.sin(t*18+s);
-        tr.scale.set(pulse,pulse,0.5);
-        tr.lookAt(qx,1.2,qz);
-        fxGroup.add(tr);
+        const tr=allocFx(GEO.torus,getAddMat(c,0.85));
+        if(tr){
+          tr.position.set(lerp(sx,qx,u),1.2,lerp(sz,qz,u));
+          const pulse=0.65+0.2*Math.sin(t*18+s);
+          tr.scale.set(pulse,pulse,0.5);
+          tr.lookAt(qx,1.2,qz);
+        }
       }
       useDynLight(qx,1.4,qz,c,6.5,14);
     }else{
       const r3=Math.max(0.28,to3DS(q.radius)*0.85);
-      const halo=new THREE.Mesh(GEO.sphere,getAddMat(c,0.68));
-      halo.position.set(qx,1.25,qz);
-      const ps=r3*(1.35+0.2*Math.sin(t*22));
-      halo.scale.set(ps,ps,ps);
-      fxGroup.add(halo);
-
-      const core=new THREE.Mesh(GEO.sphere,getAddMat('#ffffff',0.95));
-      core.position.set(qx,1.25,qz);
-      core.scale.set(r3*0.7,r3*0.7,r3*0.7);
-      fxGroup.add(core);
+      const halo=allocFx(GEO.sphere,getAddMat(c,0.68));
+      if(halo){
+        halo.position.set(qx,1.25,qz);
+        const ps=r3*(1.35+0.2*Math.sin(t*22));
+        halo.scale.set(ps,ps,ps);
+      }
+      const core=allocFx(GEO.sphere,getAddMat('#ffffff',0.95));
+      if(core){core.position.set(qx,1.25,qz);core.scale.set(r3*0.7,r3*0.7,r3*0.7)}
       useDynLight(qx,1.5,qz,c,4.5,11);
     }
   }
@@ -679,56 +702,51 @@ function render(a){
         const nx=lerp(sx,vx,u)+(seg<5?(Math.sin(t*45+seg*7))*0.85:0);
         const ny=lerp(17,0.1,u);
         const nz=lerp(vz-1.5,vz,u)+(seg<5?(Math.cos(t*40+seg*5))*0.6:0);
-        const bolt=new THREE.Mesh(GEO.cyl,getAddMat(v.c,1-p*0.7));
-        placeBeamMesh(bolt,cx0,cy0,cz0,nx,ny,nz,0.22*(1-p*0.5));
-        fxGroup.add(bolt);
-        const core=new THREE.Mesh(GEO.cyl,getAddMat('#ffffff',1-p*0.6));
-        placeBeamMesh(core,cx0,cy0,cz0,nx,ny,nz,0.09);
-        fxGroup.add(core);
+        const bolt=allocFx(GEO.cyl,getAddMat(v.c,1-p*0.7));
+        if(bolt)placeBeamMesh(bolt,cx0,cy0,cz0,nx,ny,nz,0.22*(1-p*0.5));
+        const core=allocFx(GEO.cyl,getAddMat('#ffffff',1-p*0.6));
+        if(core)placeBeamMesh(core,cx0,cy0,cz0,nx,ny,nz,0.09);
         cx0=nx;cy0=ny;cz0=nz;
       }
-      const ring=new THREE.Mesh(GEO.torus,getAddMat(v.c,1-p));
-      ring.rotation.x=Math.PI/2;ring.position.set(vx,0.15,vz);
-      const rs=0.5+p*2.6;ring.scale.set(rs,rs,0.4);
-      fxGroup.add(ring);
+      const ring=allocFx(GEO.torus,getAddMat(v.c,1-p));
+      if(ring){
+        ring.rotation.x=Math.PI/2;ring.position.set(vx,0.15,vz);
+        const rs=0.5+p*2.6;ring.scale.set(rs,rs,0.4);
+      }
       useDynLight(vx,2.2,vz,v.c,8*(1-p),16);
     }else if(v.k==='aoeWave'||v.k==='quake'){
-      const ring=new THREE.Mesh(GEO.torus,getAddMat(v.c,(1-p)*0.9));
-      ring.rotation.x=Math.PI/2;ring.position.set(vx,0.16,vz);
-      const rs=Math.max(0.2,r3*p);ring.scale.set(rs,rs,0.45);
-      fxGroup.add(ring);
+      const ring=allocFx(GEO.torus,getAddMat(v.c,(1-p)*0.9));
+      const rs=Math.max(0.2,r3*p);
+      if(ring){ring.rotation.x=Math.PI/2;ring.position.set(vx,0.16,vz);ring.scale.set(rs,rs,0.45)}
       if(v.k==='quake'){
         for(let j=0;j<6;j++){
           const ang=(j/6)*Math.PI*2+p*1.2;
-          const pil=new THREE.Mesh(GEO.cone,getBasicMat('#78350f',1-p*0.8));
-          pil.position.set(vx+Math.cos(ang)*rs*0.7,0.6*(1-p),vz+Math.sin(ang)*rs*0.7);
-          pil.scale.set(0.35,1.2*(1-p*0.6),0.35);
-          fxGroup.add(pil);
+          const pil=allocFx(GEO.cone,getBasicMat('#78350f',1-p*0.8));
+          if(pil){
+            pil.position.set(vx+Math.cos(ang)*rs*0.7,0.6*(1-p),vz+Math.sin(ang)*rs*0.7);
+            pil.scale.set(0.35,1.2*(1-p*0.6),0.35);
+          }
         }
       }
       useDynLight(vx,1.2,vz,v.c,4*(1-p),12);
     }else if(v.k==='impact'||v.k==='muzzle'||v.k==='heal'||v.k==='buff'){
-      const sp=new THREE.Mesh(GEO.sphere,getAddMat(v.c,(1-p)*0.85));
-      sp.position.set(vx,1.15,vz);
+      const sp=allocFx(GEO.sphere,getAddMat(v.c,(1-p)*0.85));
       const sc=r3*(v.k==='muzzle'?(1.1-p*0.7):(0.4+p*0.9));
-      sp.scale.set(sc,sc,sc);
-      fxGroup.add(sp);
-      const ring=new THREE.Mesh(GEO.torus,getAddMat(v.c,(1-p)*0.9));
-      ring.rotation.x=Math.PI/2;ring.position.set(vx,v.k==='heal'||v.k==='buff'?0.4+p*2.4:1.0,vz);
-      ring.scale.set(sc*1.1,sc*1.1,0.35);
-      fxGroup.add(ring);
+      if(sp){sp.position.set(vx,1.15,vz);sp.scale.set(sc,sc,sc)}
+      const ring=allocFx(GEO.torus,getAddMat(v.c,(1-p)*0.9));
+      if(ring){ring.rotation.x=Math.PI/2;ring.position.set(vx,v.k==='heal'||v.k==='buff'?0.4+p*2.4:1.0,vz);ring.scale.set(sc*1.1,sc*1.1,0.35)}
       useDynLight(vx,1.5,vz,v.c,4.5*(1-p),10);
     }else if(v.k==='dashLine'){
       const x2=to3DX(v.x2),z2=to3DZ(v.y2);
-      const ln=new THREE.Mesh(GEO.cyl,getAddMat(v.c,(1-p)*0.8));
-      placeBeamMesh(ln,vx,1.0,vz,x2,1.0,z2,0.22*(1-p));
-      fxGroup.add(ln);
+      const ln=allocFx(GEO.cyl,getAddMat(v.c,(1-p)*0.8));
+      if(ln)placeBeamMesh(ln,vx,1.0,vz,x2,1.0,z2,0.22*(1-p));
     }else if(v.k==='slash'){
-      const sl=new THREE.Mesh(GEO.torus,getAddMat(v.c,1-p));
-      sl.position.set(vx,1.2,vz);
-      sl.rotation.set(0.4,-(v.ang||0),0);
-      const rs=r3*(0.6+p*0.6);sl.scale.set(rs,rs,0.35);
-      fxGroup.add(sl);
+      const sl=allocFx(GEO.torus,getAddMat(v.c,1-p));
+      if(sl){
+        sl.position.set(vx,1.2,vz);
+        sl.rotation.set(0.4,-(v.ang||0),0);
+        const rs=r3*(0.6+p*0.6);sl.scale.set(rs,rs,0.35);
+      }
     }
   }
 
