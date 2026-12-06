@@ -378,11 +378,28 @@ button:disabled{opacity:.42;cursor:not-allowed}
 }
 .bar-bg.stamina{height:8px;margin-bottom:5px}
 .bar-fill{
+  display:block;
   height:100%;
   transition:width .1s linear;
   border-radius:2px;
   position:relative;
+  transform:translateZ(0);
   box-shadow:inset 0 -2px 4px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.45);
+}
+@media (max-width:720px){
+  .battle-hud{
+    position:static;
+    padding:6px;
+    background:#090e1a;
+    border-bottom:1px solid rgba(255,255,255,.12);
+    gap:6px;
+  }
+  .hud-box{padding:6px 8px;clip-path:none;border-radius:8px}
+  .hud-portrait-wrap,.hud-portrait{width:38px;height:38px}
+  .hud-header{font-size:.74rem;margin-bottom:3px}
+  .hp-val{font-size:.72rem}
+  .bar-bg{height:12px;transform:none}
+  .bar-bg.stamina{height:6px}
 }
 
 .team-dots{

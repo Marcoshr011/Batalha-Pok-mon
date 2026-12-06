@@ -38,7 +38,7 @@ function buildHudBoxes(){
             <span class="hud-pname" id="hud-name-${s}">---</span>
             <span class="hp-val" id="hud-hp-text-${s}">100/100</span>
           </div>
-          <div class="bar-bg"><div class="bar-fill" id="hud-hp-bar-${s}" style="width:100%"></div></div>
+          <div class="bar-bg"><div class="bar-fill" id="hud-hp-bar-${s}" style="width:100%;background:var(--green)"></div></div>
           <div class="bar-bg stamina"><div class="bar-fill" id="hud-st-bar-${s}" style="width:100%;background:var(--blue)"></div></div>
         </div>
       </div>
@@ -92,7 +92,7 @@ function hud(){
   for(const pl of G.players){
     const s=pl.slot,inst=activePoke(pl)||pl.team[pl.activeIdx]||pl.team[0];
     if(!inst)continue;
-    const L=inst.data.isLegendary,pct=pl.eliminated?0:Math.max(0,inst.hp/inst.maxHp*100);
+    const L=inst.data.isLegendary,pct=pl.eliminated?0:clamp((inst.hp/(inst.maxHp||1))*100,0,100);
     const isTgt=tgt&&tgt.slot===s&&s!==G.mySlot&&!pl.eliminated;
     setC(`hud-box-${s}`,'hud-box'+(L?' legendary-hud':'')+(isTgt?' targeted-hud':'')+(pl.eliminated?' eliminated-hud':''));
     const imgEl=el(`hud-img-${s}`);

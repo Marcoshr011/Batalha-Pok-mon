@@ -307,7 +307,8 @@ function hit(att,aE,def,dE,m){
   const stab=att.data.types.includes(m.type)?1.22:1,crit=Math.random()<.07?1.3:1,vr=.95+Math.random()*.1;
   // Escala de dano calibrada para combates mais estratégicos e justos (inclusive no 4P)
   const ffaScale=G.players.length>2?.86:1;
-  const dmg=Math.max(4,Math.round(m.pwr*.39*(a/Math.max(42,df))*stab*mult*crit*vr*ffaScale*abMod));
+  const pwr=Number(m.pwr)||50;
+  const dmg=Math.max(4,Math.round(pwr*.39*(a/Math.max(42,df))*stab*mult*crit*vr*ffaScale*abMod));
   def.hp=Math.max(0,def.hp-dmg);
   const hCol=tCol(m.type);
   addVfx('impact',dE.x,dE.y,hCol,mult>1?.38:.28,{r:mult>1?58:40,tp:m.type,mv:m.name});
@@ -401,6 +402,8 @@ function faint(f){
     return;
   }
   pl.activeIdx=nextIdx;
+  pl.team[nextIdx].invulnTimer=0.65;
+  pl.ent.atkT=0;pl.ent.flash=0;
   netCry(pl.team[nextIdx].data.id,'enter');
   burst(pl.ent.x,pl.ent.y,pl.color,16);
   txt(pl.ent.x,pl.ent.y-34,`Vai, ${pl.team[nextIdx].data.name}!`,pl.color,16);
