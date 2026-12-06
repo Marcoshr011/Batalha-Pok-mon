@@ -3,7 +3,16 @@
    4. REDE PvP & PvPvP ONLINE (PEERJS POR CÓDIGO — 2 A 4 JOGADORES)
    ===================================================================== */
 const PEER_CFG={
-  config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}
+  config:{
+    iceServers:[
+      {urls:'stun:stun.l.google.com:19302'},
+      {urls:'stun:stun1.l.google.com:19302'},
+      {urls:'stun:stun2.l.google.com:19302'},
+      {urls:'stun:stun3.l.google.com:19302'},
+      {urls:'stun:stun4.l.google.com:19302'}
+    ],
+    iceCandidatePoolSize:4
+  }
 };
 
 const SLOT_COLORS=['#38bdf8','#f87171','#4ade80','#facc15'];
@@ -85,6 +94,7 @@ function updateLobbyUI(){
 }
 
 function leaveRoom(silent=false){
+  if(NET.joinTimer){clearTimeout(NET.joinTimer);NET.joinTimer=null}
   if(NET.guestConn){try{NET.guestConn.close()}catch(e){}NET.guestConn=null}
   for(const entry of NET.conns.values()){try{entry.conn.close()}catch(e){}}
   NET.conns.clear();
@@ -115,14 +125,30 @@ function createRoom(){
     setPvpStatus('Sala '+code+' criada! Passe o código para até 3 amigos.','#4ade80');
   });
   peer.on('connection',conn=>{
-    if(!G.over){
-      conn.on('open',()=>{conn.send({t:'in_progress'});setTimeout(()=>conn.close(),200)});
-      return;
+    const sendAndClose=msg=>{
+      const fn=()=>{try{conn.send(msg)}catch(e){}setTimeout(()=>{try{conn.close()}catch(e){}},200)};
+      if(conn.open)fn();else conn.on('open',fn);
+    };
+    if(!G.over){sendAndClose({t:'in_progress'});return}
+
+    // Remove conexões antigas do mesmo peer ou zumbis (failed/closed) antes de checar lotação
+    if(NET.conns.has(conn.peer)){
+      const old=NET.conns.get(conn.peer);
+      try{old.conn.close()}catch(e){}
+      NET.conns.delete(conn.peer);
+      NET.roster=NET.roster.filter(r=>r.peerId!==conn.peer);
     }
-    if(NET.roster.length>=4){
-      conn.on('open',()=>{conn.send({t:'full'});setTimeout(()=>conn.close(),200)});
-      return;
+    for(const [pid,entry] of NET.conns.entries()){
+      const st=entry.conn?.peerConnection?.iceConnectionState;
+      if(st==='failed'||st==='closed'){
+        try{entry.conn.close()}catch(e){}
+        NET.conns.delete(pid);
+        delete NET.inputs[entry.slot];
+        NET.roster=NET.roster.filter(r=>r.peerId!==pid);
+      }
     }
+
+    if(NET.roster.length>=4){sendAndClose({t:'full'});return}
     const usedSlots=new Set(NET.roster.map(r=>r.slot));
     let slot=1;while(usedSlots.has(slot))slot++;
     NET.conns.set(conn.peer,{conn,slot});
@@ -138,13 +164,24 @@ function createRoom(){
 }
 
 function setupHostConn(conn,slot){
-  conn.on('open',()=>{
+  let welcomed=false;
+  const onOpen=()=>{
+    if(welcomed)return;
+    welcomed=true;
     conn.send({t:'welcome',slot,roster:NET.roster});
     syncRosterToGuests();
     setPvpStatus(`P${slot+1} entrou na sala! (${NET.roster.length}/4 jogadores conectados)`,'#4ade80');
-  });
+  };
+  if(conn.open)onOpen();
+  else conn.on('open',onOpen);
+
   conn.on('data',msg=>{
     if(!msg||typeof msg!=='object')return;
+    if(msg.t==='hello'){
+      conn.send({t:'welcome',slot,roster:NET.roster});
+      syncRosterToGuests();
+      return;
+    }
     const entry=NET.roster.find(r=>r.slot===slot);
     if(msg.t==='ready'&&entry){
       entry.ready=true;
@@ -197,6 +234,13 @@ function joinRoom(){
   setPvpStatus('Conectando à sala '+code+'...','#fbbf24');
   updateLobbyUI();
 
+  NET.joinTimer=setTimeout(()=>{
+    if(NET.role==='guest'&&!NET.guestConn?.open){
+      setPvpStatus('Tempo esgotado ao conectar na sala '+code+'. Tente entrar novamente.','#f87171');
+      leaveRoom(true);
+    }
+  },12000);
+
   const peer=new Peer(PEER_CFG);
   NET.peer=peer;
   peer.on('open',()=>{
@@ -211,6 +255,13 @@ function joinRoom(){
 }
 
 function setupGuestConn(conn){
+  const sendHello=()=>{try{conn.send({t:'hello'})}catch(e){}};
+  if(conn.open)sendHello();
+  else conn.on('open',sendHello);
+  conn.on('error',()=>{
+    setPvpStatus('Falha na conexão WebRTC com o líder da sala.','#f87171');
+    leaveRoom(true);
+  });
   conn.on('data',msg=>{
     if(!msg||typeof msg!=='object')return;
     if(msg.t==='in_progress'){
@@ -220,6 +271,7 @@ function setupGuestConn(conn){
       alert('A sala já está cheia (máximo 4 jogadores).');
       leaveRoom(false);
     }else if(msg.t==='welcome'){
+      if(NET.joinTimer){clearTimeout(NET.joinTimer);NET.joinTimer=null}
       NET.mySlot=msg.slot;
       NET.roster=msg.roster;
       setPvpStatus(`Conectado como P${NET.mySlot+1}! Escolha 3 Pokémon e clique em "Pronto!".`,'#4ade80');
