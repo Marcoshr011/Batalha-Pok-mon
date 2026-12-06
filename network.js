@@ -198,6 +198,10 @@ function setupHostConn(conn,slot){
     }else if(msg.t==='inp'&&!G.over){
       const pl=getPlayer(slot);
       if(!pl||pl.eliminated)return;
+      if(msg.aim!==undefined&&Number.isFinite(msg.aim)){
+        pl.aimAngle=msg.aim;
+        pl.ent.fx=Math.cos(msg.aim);pl.ent.fy=Math.sin(msg.aim);
+      }
       if(msg.jx!==undefined){NET.inputs[slot]={x:clamp(msg.jx,-1,1),y:clamp(msg.jy,-1,1)}}
       if(msg.move!==undefined)useMoveForPlayer(slot,msg.move);
       if(msg.dash)dashForPlayer(slot);

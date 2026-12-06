@@ -517,15 +517,40 @@ const fighterRigs=Array.from({length:4},()=>{
   return {root,shadow,ring,legRing,tgtRing,spriteMesh,spriteMat,modelPivot,modelId:0,modelLoadedId:0,mixer:null,meshes:[],yaw:0,iceShell,buffRing};
 });
 
-// ================= INDICADOR DE MIRA / ALCANCE 3D =================
+// ================= INDICADOR DE MIRA / ALCANCE 3D & RAYCASTER =================
 const aimRing=new THREE.Mesh(GEO.ring,getAddMat('#38bdf8',0.45));
 aimRing.rotation.x=-Math.PI/2;aimRing.position.y=0.05;aimRing.visible=false;
 scene.add(aimRing);
 
+const cursorRing=new THREE.Mesh(GEO.ring,getAddMat('#ffcb05',0.88));
+cursorRing.rotation.x=-Math.PI/2;cursorRing.position.y=0.06;cursorRing.visible=false;
+scene.add(cursorRing);
+
 const aimLineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-1)]);
-const aimLine=new THREE.Line(aimLineGeo,new THREE.LineBasicMaterial({color:0x38bdf8,transparent:true,opacity:0.65}));
+const aimLine=new THREE.Line(aimLineGeo,new THREE.LineBasicMaterial({color:0x38bdf8,transparent:true,opacity:0.55}));
 aimLine.visible=false;
 scene.add(aimLine);
+
+const raycaster=new THREE.Raycaster();
+const groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const _mouseNDC=new THREE.Vector2(),_rayHit=new THREE.Vector3();
+cv.addEventListener('mousemove',e=>{
+  if(G.over)return;
+  const rect=cv.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  _mouseNDC.x=((e.clientX-rect.left)/rect.width)*2-1;
+  _mouseNDC.y=-((e.clientY-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(_mouseNDC,camera);
+  if(raycaster.ray.intersectPlane(groundPlane,_rayHit)){
+    G.mouseX=clamp(_rayHit.x/0.04+480,0,W);
+    G.mouseY=clamp(_rayHit.z/0.04+270,0,H);
+    const me=myPlayer();
+    if(me&&!me.eliminated){
+      me.aimAngle=Math.atan2(G.mouseY-me.ent.y,G.mouseX-me.ent.x);
+      me.ent.fx=Math.cos(me.aimAngle);me.ent.fy=Math.sin(me.aimAngle);
+    }
+  }
+});
 
 // ================= POOL DE PARTÍCULAS 3D COM GRAVIDADE =================
 const part3D=Array.from({length:PN},()=>{
@@ -594,9 +619,9 @@ function render(a){
     p.m.rotation.y+=dt*2;
   }
 
-  // Mira & alcance 3D do jogador local
+  // Mira livre 3D & alcance do jogador local
   const me=myPlayer(),mp=myPoke();
-  if(me&&mp&&!me.eliminated){
+  if(!G.over&&me&&mp&&!me.eliminated){
     const mx=to3DX(lerp(me.ent.px,me.ent.x,a)),mz=to3DZ(lerp(me.ent.py,me.ent.y,a));
     if(G.hoveredMove>=0){
       const mv=mp.moves[G.hoveredMove];
@@ -608,14 +633,16 @@ function render(a){
       }else aimRing.visible=false;
     }else aimRing.visible=false;
 
-    const tgt=resolveTarget(me);
-    if(tgt&&!tgt.eliminated){
-      const tx=to3DX(lerp(tgt.ent.px,tgt.ent.x,a)),tz=to3DZ(lerp(tgt.ent.py,tgt.ent.y,a));
-      const pos=aimLine.geometry.attributes.position;
-      pos.setXYZ(0,mx,0.12,mz);pos.setXYZ(1,tx,0.12,tz);pos.needsUpdate=true;
-      aimLine.visible=true;
-    }else aimLine.visible=false;
-  }else{aimRing.visible=false;aimLine.visible=false}
+    const cx3=to3DX(G.mouseX),cz3=to3DZ(G.mouseY);
+    const cs=0.68+Math.sin(t*7)*0.09;
+    cursorRing.visible=true;
+    cursorRing.position.set(cx3,0.06,cz3);
+    cursorRing.scale.set(cs,cs,1);
+
+    const pos=aimLine.geometry.attributes.position;
+    pos.setXYZ(0,mx,0.12,mz);pos.setXYZ(1,cx3,0.12,cz3);pos.needsUpdate=true;
+    aimLine.visible=true;
+  }else{aimRing.visible=false;cursorRing.visible=false;aimLine.visible=false}
 
   // Lutadores 3D com altura real Y e sombra
   const myTgt=me&&!me.eliminated?resolveTarget(me):null;
@@ -677,9 +704,10 @@ function render(a){
       rig.spriteMesh.visible=false;
       rig.modelPivot.visible=true;
 
-      // Rotação 360° suave no eixo Y encarando direção / alvo
+      // Rotação 360° suave no eixo Y encarando mouse (humano) ou direção/alvo (bot)
       let targetYaw=n.fx>=0?Math.PI*0.5:-Math.PI*0.5;
-      if(n.atkT>0&&(n.ax||n.ay))targetYaw=Math.atan2(n.ax,n.ay);
+      if(!pl.isCpu&&(n.fx||n.fy))targetYaw=Math.atan2(n.fx,n.fy);
+      else if(n.atkT>0&&(n.ax||n.ay))targetYaw=Math.atan2(n.ax,n.ay);
       else if(spd>0.15)targetYaw=Math.atan2(n.x-n.px,n.y-n.py);
       else if(myTgt&&myTgt.slot!==pl.slot)targetYaw=Math.atan2(to3DX(myTgt.ent.x)-wx,to3DZ(myTgt.ent.y)-wz);
       let dYaw=targetYaw-rig.yaw;

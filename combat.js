@@ -47,7 +47,7 @@ const G={
   proj:[],over:true,
   hitStop:0,shake:0,envTint:0,envColor:'#000',acc:0,last:0,rt:0,raf:0,
   ctl:null,timers:new Set(),keys:new Set(),joy:{x:0,y:0},
-  pairKey:'',benchKey:'',lastSentJoy:'',hoveredMove:-1,_lastPlayersRef:null
+  pairKey:'',benchKey:'',lastSentJoy:'',hoveredMove:-1,_lastPlayersRef:null,mouseX:480,mouseY:270
 };
 
 const PN=450,PART=Array.from({length:PN},()=>({a:0,x:0,y:0,vx:0,vy:0,l:0,ml:1,c:'',sz:5,sh:0,g:0}));
@@ -157,18 +157,19 @@ function dashForPlayer(slot){
 }
 
 function useMoveForPlayer(slot,moveSlot){
+  const pl=getPlayer(slot);
   if(NET.active&&NET.role==='guest'&&slot===G.mySlot){
-    NET.guestConn?.send({t:'inp',move:moveSlot});
+    NET.guestConn?.send({t:'inp',move:moveSlot,aim:pl?.aimAngle});
     return true;
   }
-  const pl=getPlayer(slot);
   if(!pl||pl.eliminated)return false;
   const tgt=resolveTarget(pl);
-  if(!tgt)return false;
-  return useMove(activePoke(pl),pl.ent,activePoke(tgt),tgt.ent,moveSlot);
+  if(!tgt&&pl.isCpu)return false;
+  const forcedAng=(!pl.isCpu&&pl.aimAngle!==undefined)?pl.aimAngle:undefined;
+  return useMove(activePoke(pl),pl.ent,tgt?activePoke(tgt):null,tgt?tgt.ent:null,moveSlot,forcedAng);
 }
 
-function useMove(att,aE,def,dE,slot){
+function useMove(att,aE,def,dE,slot,forcedAng){
   const m=att?.moves[slot];
   const isLocal=att&&att.ownerSlot===G.mySlot;
   if(!m||G.over||att.hp<=0||att.cooldowns[slot]>0)return false;
@@ -187,15 +188,19 @@ function useMove(att,aE,def,dE,slot){
     return true;
   }
   att.stamina-=m.st;att.stDelay=.45;att.cooldowns[slot]=m.cd;
-  const dx=dE.x-aE.x,dy=dE.y-aE.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,col=tCol(m.type);
+  const freeAim=forcedAng!==undefined;
+  const dx=dE?(dE.x-aE.x):Math.cos(forcedAng||0),dy=dE?(dE.y-aE.y):Math.sin(forcedAng||0);
+  const d=Math.hypot(dx,dy)||1;
+  const ang=freeAim?forcedAng:Math.atan2(dy,dx);
+  const ux=Math.cos(ang),uy=Math.sin(ang),col=tCol(m.type);
   aE.atkT=.36;aE.atkCat=m.cat;aE.ax=ux;aE.ay=uy;
   netCry(att.data.id,'attack');
-  const ang=Math.atan2(uy,ux);
 
   if(m.name==='Thunderbolt'||m.name==='Zap Cannon'){
     G.envTint=.42;G.envColor='#020617';
     netFx({env:[.42,'#020617']});
-    const tx=dE.x,ty=dE.y;
+    const tx=freeAim?clamp(aE.x+ux*Math.min(m.range||320,isLocal?Math.hypot(G.mouseX-aE.x,G.mouseY-aE.y):240),45,915):dE.x;
+    const ty=freeAim?clamp(aE.y+uy*Math.min(m.range||320,isLocal?Math.hypot(G.mouseX-aE.x,G.mouseY-aE.y):240),45,495):dE.y;
     const skyX=tx+(Math.random()-.5)*50;
     addVfx('thunderStrike',tx,ty,col,.45,{x2:skyX,y2:0,tp:m.type});
     netTone(880,'sawtooth',.26,.09,140);
@@ -226,7 +231,7 @@ function useMove(att,aE,def,dE,slot){
   }
   if(m.kind==='dash'){
     const sx0=aE.x,sy0=aE.y;
-    const stepDist=clamp(d-50,0,m.range);
+    const stepDist=freeAim?Math.min(m.range,210):clamp(d-50,0,m.range);
     aE.x=clamp(aE.x+ux*stepDist,45,915);aE.y=clamp(aE.y+uy*stepDist,45,495);aE.px=aE.x;aE.py=aE.y;
     for(let k=0;k<5;k++){const t=aE.tr[aE.ti++%10];t.x=lerp(sx0,aE.x,k/5);t.y=lerp(sy0,aE.y,k/5);t.t=.26-k*.02}
     addVfx('dashLine',sx0,sy0,col,.28,{x2:aE.x,y2:aE.y,ang,tp:m.type,mv:m.name});
@@ -263,10 +268,13 @@ function useMove(att,aE,def,dE,slot){
     return true;
   }
   const beam=m.kind==='beam',spd=beam?760:500;
-  const tvx=(dE.x-dE.px)/STEP,tvy=(dE.y-dE.py)/STEP,tt=Math.min(.6,d/spd),lk=isLocal?.6:.4;
-  const lx=clamp(tvx*tt*lk,-110,110),ly=clamp(tvy*tt*lk,-110,110);
-  const ax=dE.x+lx-aE.x,ay=dE.y+ly-aE.y,ad=Math.hypot(ax,ay)||1,bx=ax/ad,by=ay/ad;
-  const bAng=Math.atan2(by,bx);
+  let bx=ux,by=uy,bAng=ang;
+  if(!freeAim&&dE){
+    const tvx=(dE.x-dE.px)/STEP,tvy=(dE.y-dE.py)/STEP,tt=Math.min(.6,d/spd),lk=isLocal?.6:.4;
+    const lx=clamp(tvx*tt*lk,-110,110),ly=clamp(tvy*tt*lk,-110,110);
+    const ax=dE.x+lx-aE.x,ay=dE.y+ly-aE.y,ad=Math.hypot(ax,ay)||1;
+    bx=ax/ad;by=ay/ad;bAng=Math.atan2(by,bx);
+  }
   if(beam){G.envTint=.32;G.envColor='#020617';netFx({env:[.32,'#020617']})}
   addVfx('muzzle',aE.x+bx*30,aE.y+by*30,col,beam?.35:.20,{ang:bAng,r:beam?36:22,tp:m.type,mv:m.name});
   burst(aE.x+bx*26,aE.y+by*26,col,beam?14:7,110,false,{ang:bAng,spread:.8,sz:4});
@@ -596,11 +604,17 @@ function step(dt){
 
   // Guest apenas envia input para o Host autoritativo
   if(NET.active&&NET.role==='guest'){
+    const me=myPlayer();
+    if(me&&!me.eliminated){
+      me.aimAngle=Math.atan2(G.mouseY-me.ent.y,G.mouseX-me.ent.x);
+      me.ent.fx=Math.cos(me.aimAngle);me.ent.fy=Math.sin(me.aimAngle);
+    }
     const v=inputVec();
-    const jPayload=`${v.x.toFixed(2)},${v.y.toFixed(2)}`;
+    const aimQ=me&&me.aimAngle!==undefined?me.aimAngle.toFixed(2):'0';
+    const jPayload=`${v.x.toFixed(2)},${v.y.toFixed(2)},${aimQ}`;
     if(jPayload!==G.lastSentJoy){
       G.lastSentJoy=jPayload;
-      NET.guestConn?.send({t:'inp',jx:v.x,jy:v.y});
+      NET.guestConn?.send({t:'inp',jx:v.x,jy:v.y,aim:me?.aimAngle});
     }
     for(const pl of G.players){
       const n=pl.ent;
@@ -620,10 +634,17 @@ function step(dt){
     const inst=activePoke(pl);
     if(!inst||inst.hp<=0)continue;
     tick(inst,pl.ent,dt);
-    const tgt=resolveTarget(pl);
-    if(tgt){
-      const dx=tgt.ent.x-pl.ent.x,dy=tgt.ent.y-pl.ent.y,d=Math.hypot(dx,dy)||1;
-      pl.ent.fx=dx/d;pl.ent.fy=dy/d;
+    if(!pl.isCpu){
+      if(pl.slot===G.mySlot)pl.aimAngle=Math.atan2(G.mouseY-pl.ent.y,G.mouseX-pl.ent.x);
+      if(pl.aimAngle!==undefined){
+        pl.ent.fx=Math.cos(pl.aimAngle);pl.ent.fy=Math.sin(pl.aimAngle);
+      }
+    }else{
+      const tgt=resolveTarget(pl);
+      if(tgt){
+        const dx=tgt.ent.x-pl.ent.x,dy=tgt.ent.y-pl.ent.y,d=Math.hypot(dx,dy)||1;
+        pl.ent.fx=dx/d;pl.ent.fy=dy/d;
+      }
     }
 
     if(pl.isCpu){

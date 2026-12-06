@@ -244,7 +244,7 @@ function resetArenaPlayers(playersList,mySlot){
   G.players.forEach((pl,idx)=>{G.slotMap[pl.slot]=idx});
   G.mySlot=mySlot;
   G.proj.length=0;G.hitStop=G.shake=G.envTint=G.acc=0;
-  G.pairKey=G.benchKey='';G.over=false;G.lastSentJoy='';G.hoveredMove=-1;
+  G.pairKey=G.benchKey='';G.over=false;G.lastSentJoy='';G.hoveredMove=-1;G.mouseX=480;G.mouseY=270;
   PART.forEach(p=>p.a=0);VFX.forEach(v=>v.a=0);TXT.forEach(t=>t.a=0);
   buildHudBoxes();
   G.ctl=new AbortController();bindInput(G.ctl.signal);
