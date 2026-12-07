@@ -646,17 +646,49 @@ async function fetchMoveMeta(slug){
   return p;
 }
 
+const HEIGHT_CACHE=new Map(),HEIGHT_INFLIGHT=new Map();
+function getCachedHeightMeters(pokeId){
+  if(HEIGHT_CACHE.has(pokeId))return HEIGHT_CACHE.get(pokeId);
+  const s=lsGet('pkm_h_v1_'+pokeId);
+  if(typeof s==='number'&&s>0){HEIGHT_CACHE.set(pokeId,s);return s}
+  const k=KIT_CACHE.get(pokeId);
+  if(k&&typeof k.heightMeters==='number'&&k.heightMeters>0){HEIGHT_CACHE.set(pokeId,k.heightMeters);return k.heightMeters}
+  return null;
+}
+function getArenaTargetHeight(heightMeters){
+  const clamped=Math.max(0.3,Math.min(14.5,heightMeters||1.2));
+  return 1.25+Math.pow(clamped,0.46)*0.92;
+}
+async function fetchOfficialHeightMeters(pokeId){
+  const cached=getCachedHeightMeters(pokeId);
+  if(cached!==null)return cached;
+  if(HEIGHT_INFLIGHT.has(pokeId))return HEIGHT_INFLIGHT.get(pokeId);
+  const p=(async()=>{
+    const d=await fetchJsonTimeout(`https://pokeapi.co/api/v2/pokemon/${pokeId}`,4000);
+    const hm=d&&d.height>0?d.height/10:1.2;
+    HEIGHT_CACHE.set(pokeId,hm);
+    lsSet('pkm_h_v1_'+pokeId,hm);
+    return hm;
+  })().finally(()=>HEIGHT_INFLIGHT.delete(pokeId));
+  HEIGHT_INFLIGHT.set(pokeId,p);
+  return p;
+}
+
 async function fetchOfficialPokemonKit(pokeId){
   if(KIT_CACHE.has(pokeId))return KIT_CACHE.get(pokeId);
   const saved=lsGet('pkm_kit_v1_'+pokeId);
   if(saved&&Array.isArray(saved.moves)&&saved.moves.length){
     KIT_CACHE.set(pokeId,saved);
+    if(saved.heightMeters)HEIGHT_CACHE.set(pokeId,saved.heightMeters);
     return saved;
   }
   if(KIT_INFLIGHT.has(pokeId))return KIT_INFLIGHT.get(pokeId);
   const p=(async()=>{
     const d=await fetchJsonTimeout(`https://pokeapi.co/api/v2/pokemon/${pokeId}`,4000);
     if(!d||!d.moves)return null;
+    const heightMeters=d.height>0?d.height/10:1.2;
+    HEIGHT_CACHE.set(pokeId,heightMeters);
+    lsSet('pkm_h_v1_'+pokeId,heightMeters);
     const abObj=d.abilities?.find(a=>!a.is_hidden)||d.abilities?.[0];
     const ability=abObj?fmtApiName(abObj.ability?.name):null;
 
@@ -676,7 +708,7 @@ async function fetchOfficialPokemonKit(pokeId){
     const candSlugs=[...new Set([...lvlMoves.map(x=>x.slug),...otherMoves])].slice(0,18);
     const metas=(await Promise.all(candSlugs.map(fetchMoveMeta))).filter(Boolean);
     if(!metas.length)return null;
-    const kit={ability,moves:metas};
+    const kit={ability,heightMeters,moves:metas};
     KIT_CACHE.set(pokeId,kit);
     lsSet('pkm_kit_v1_'+pokeId,kit);
     return kit;

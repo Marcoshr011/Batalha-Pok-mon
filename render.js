@@ -403,8 +403,22 @@ function getPokeTexture(d){
   return tex;
 }
 
+const USE_3D_MODELS=true;
 const MODEL_CACHE={};
+function applyModelHeightScale(model,rawSize,targetHeight){
+  const maxWidth=targetHeight*1.45;
+  const scale=Math.min(targetHeight/(rawSize.y||1),maxWidth/(Math.max(rawSize.x,rawSize.z)||1));
+  model.scale.setScalar(scale);
+  model.updateMatrixWorld(true);
+  const box2=new THREE.Box3();
+  model.traverse(o=>{if(o.isMesh)box2.expandByObject(o)});
+  if(box2.isEmpty())box2.setFromObject(model);
+  const center=box2.getCenter(new THREE.Vector3());
+  model.position.set(-center.x,-box2.min.y,-center.z);
+}
+
 function loadPokemon3DModel(pokeId,isLeg,rig){
+  if(!USE_3D_MODELS)return;
   const Loader=window.THREE_GLTFLoader||(typeof THREE!=='undefined'&&THREE.GLTFLoader);
   if(!Loader)return;
   if(!MODEL_CACHE[pokeId]){
@@ -422,6 +436,7 @@ function loadPokemon3DModel(pokeId,isLeg,rig){
       })
     };
   }
+  const heightPromise=fetchOfficialHeightMeters(pokeId);
   const entry=MODEL_CACHE[pokeId];
   if(entry.status==='error')return;
   const mount=buf=>{
@@ -447,16 +462,9 @@ function loadPokemon3DModel(pokeId,isLeg,rig){
         });
         if(box.isEmpty())box.setFromObject(model);
         const size=box.getSize(new THREE.Vector3());
-        const targetHeight=isLeg?2.7:2.2;
-        const maxWidth=2.8;
-        const scale=Math.min(targetHeight/(size.y||1),maxWidth/(Math.max(size.x,size.z)||1));
-        model.scale.setScalar(scale);
-        model.updateMatrixWorld(true);
-        const box2=new THREE.Box3();
-        model.traverse(o=>{if(o.isMesh)box2.expandByObject(o)});
-        if(box2.isEmpty())box2.setFromObject(model);
-        const center=box2.getCenter(new THREE.Vector3());
-        model.position.set(-center.x,-box2.min.y,-center.z);
+        const cachedHm=getCachedHeightMeters(pokeId);
+        const initialTargetH=cachedHm!==null?getArenaTargetHeight(cachedHm):(isLeg?2.7:2.2);
+        applyModelHeightScale(model,size,initialTargetH);
         clearGroup(rig.modelPivot);
         rig.modelPivot.add(model);
         rig.meshes=meshes;
@@ -466,6 +474,13 @@ function loadPokemon3DModel(pokeId,isLeg,rig){
         if(gltf.animations&&gltf.animations.length>0){
           rig.mixer=new THREE.AnimationMixer(model);
           rig.mixer.clipAction(gltf.animations[0]).play();
+        }
+        if(cachedHm===null){
+          heightPromise.then(hm=>{
+            if(rig.modelLoadedId===pokeId&&model.parent===rig.modelPivot){
+              applyModelHeightScale(model,size,getArenaTargetHeight(hm));
+            }
+          });
         }
       },()=>{});
     }catch(e){}
@@ -739,7 +754,8 @@ function render(a){
     }else{
       rig.spriteMesh.visible=true;
       rig.modelPivot.visible=false;
-      const sz=L?3.7:3.0;
+      const th=getArenaTargetHeight(inst.heightMeters||(L?2.5:1.2));
+      const sz=th*1.35;
       const tex=getPokeTexture(inst.data);
       if(rig.spriteMat.map!==tex){rig.spriteMat.map=tex;rig.spriteMat.needsUpdate=true}
       if(n.flash>0){
@@ -758,14 +774,16 @@ function render(a){
       rig.spriteMesh.rotation.z=tiltZ;
     }
 
-    const sz=L?3.7:3.0;
+    const th=getArenaTargetHeight(inst.heightMeters||(L?2.5:1.2));
+    const hRatio=clamp(th/2.2,0.75,1.85);
+    const sz=th*1.35;
 
     // Sombra no chão encolhe levemente quando salta alto
-    const shScale=Math.max(0.55,(L?1.35:1.1)-jumpY*0.18);
+    const shScale=Math.max(0.5,1.1*hRatio-jumpY*0.18);
     rig.shadow.scale.set(shScale,shScale*0.75,1);
 
     rig.ring.material=getBasicMat(pl.color,0.85);
-    rig.ring.scale.set(L?1.45:1.18,L?1.45:1.18,1);
+    rig.ring.scale.set(1.18*hRatio,1.18*hRatio,1);
     rig.legRing.visible=L;
     if(L){const ls=1.6+Math.sin(t*5)*0.08;rig.legRing.scale.set(ls,ls,1)}
     rig.tgtRing.visible=Boolean(myTgt&&myTgt.slot===pl.slot);

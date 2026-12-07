@@ -29,12 +29,15 @@ function buildCombatInstance(d,ownerSlot,kit=null){
   const lb=L?1.14:1;
   const maxHp=Math.round((270+s.hp*2.05)*(L?1.14:1));
   const ms=L?120:100;
-  return{data:d,ownerSlot,ability:k?.ability||null,hp:maxHp,maxHp,stamina:ms,maxStamina:ms,stDelay:0,
+  const hm=k?.heightMeters||getCachedHeightMeters(d.id)||(L?2.5:1.2);
+  const inst={data:d,ownerSlot,ability:k?.ability||null,heightMeters:hm,hp:maxHp,maxHp,stamina:ms,maxStamina:ms,stDelay:0,
     atk:Math.round((48+s.atk*.82)*lb),def:Math.round((48+s.def*.82)*lb),
     spa:Math.round((48+s.spa*.82)*lb),spd:Math.round((48+s.spd*.82)*lb),
     speed:Math.min(305,Math.max(160,150+s.spe*1.12*(L?1.05:1))),
     moves:k?.moves?.length?buildOfficialMoveset(d,k.moves):generateMoveset(d),cooldowns:[0,0,0,0],
     status:null,statusTimer:0,confusedTimer:0,stunTimer:0,confAng:0,buffTimer:0,invulnTimer:0,dashTimer:0};
+  if(!getCachedHeightMeters(d.id))fetchOfficialHeightMeters(d.id).then(h=>{inst.heightMeters=h});
+  return inst;
 }
 
 const mkEnt=(x,y,fx)=>({x,y,px:x,py:y,r:28,fx,fy:0,dx:0,dy:0,lx:fx,ly:0,atkT:0,atkCat:'phy',ax:0,ay:0,rx:0,ry:0,flash:0,
@@ -633,6 +636,8 @@ function step(dt){
     if(pl.eliminated)continue;
     const inst=activePoke(pl);
     if(!inst||inst.hp<=0)continue;
+    const hm=clamp(inst.heightMeters||(inst.data.isLegendary?2.5:1.2),0.3,14.5);
+    pl.ent.r=Math.round(clamp(18+Math.pow(hm,0.45)*3.8,18,30));
     tick(inst,pl.ent,dt);
     if(!pl.isCpu){
       if(pl.slot===G.mySlot)pl.aimAngle=Math.atan2(G.mouseY-pl.ent.y,G.mouseX-pl.ent.x);
