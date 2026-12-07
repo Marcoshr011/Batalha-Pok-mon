@@ -656,8 +656,8 @@ function getCachedHeightMeters(pokeId){
   return null;
 }
 function getArenaTargetHeight(heightMeters){
-  const clamped=Math.max(0.3,Math.min(14.5,heightMeters||1.2));
-  return 1.25+Math.pow(clamped,0.46)*0.92;
+  const h=Math.max(0.3,Math.min(14.5,heightMeters||1.5));
+  return 1.2+Math.pow(h,0.55)*1.35;
 }
 async function fetchOfficialHeightMeters(pokeId){
   const cached=getCachedHeightMeters(pokeId);
@@ -665,7 +665,8 @@ async function fetchOfficialHeightMeters(pokeId){
   if(HEIGHT_INFLIGHT.has(pokeId))return HEIGHT_INFLIGHT.get(pokeId);
   const p=(async()=>{
     const d=await fetchJsonTimeout(`https://pokeapi.co/api/v2/pokemon/${pokeId}`,4000);
-    const hm=d&&d.height>0?d.height/10:1.2;
+    const poke=DEX_BY_ID.get(pokeId);
+    const hm=d&&d.height>0?d.height/10:(poke?.isLegendary?2.2:1.5);
     HEIGHT_CACHE.set(pokeId,hm);
     lsSet('pkm_h_v1_'+pokeId,hm);
     return hm;

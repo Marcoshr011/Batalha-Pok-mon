@@ -405,16 +405,12 @@ function getPokeTexture(d){
 
 const USE_3D_MODELS=true;
 const MODEL_CACHE={};
-function applyModelHeightScale(model,rawSize,targetHeight){
-  const maxWidth=targetHeight*1.45;
-  const scale=Math.min(targetHeight/(rawSize.y||1),maxWidth/(Math.max(rawSize.x,rawSize.z)||1));
+function applyModelScale(model,rawMetrics,heightMeters){
+  const targetHeight=getArenaTargetHeight(heightMeters);
+  const maxWidth=targetHeight*2.4;
+  const scale=Math.min(targetHeight/(rawMetrics.size.y||1),maxWidth/(Math.max(rawMetrics.size.x,rawMetrics.size.z)||1));
   model.scale.setScalar(scale);
-  model.updateMatrixWorld(true);
-  const box2=new THREE.Box3();
-  model.traverse(o=>{if(o.isMesh)box2.expandByObject(o)});
-  if(box2.isEmpty())box2.setFromObject(model);
-  const center=box2.getCenter(new THREE.Vector3());
-  model.position.set(-center.x,-box2.min.y,-center.z);
+  model.position.set(-rawMetrics.center.x*scale,-rawMetrics.minY*scale,-rawMetrics.center.z*scale);
 }
 
 function loadPokemon3DModel(pokeId,isLeg,rig){
@@ -446,11 +442,21 @@ function loadPokemon3DModel(pokeId,isLeg,rig){
       loader.parse(buf,'',gltf=>{
         if(rig.modelId!==pokeId)return;
         const model=gltf.scene;
+        model.position.set(0,0,0);
+        model.rotation.set(0,0,0);
+        model.scale.setScalar(1);
+        let mixer=null;
+        if(gltf.animations&&gltf.animations.length>0){
+          mixer=new THREE.AnimationMixer(model);
+          mixer.clipAction(gltf.animations[0]).play();
+          mixer.update(0);
+        }
         model.updateMatrixWorld(true);
         const box=new THREE.Box3();
         const meshes=[];
         model.traverse(o=>{
           if(o.isMesh){
+            if(o.isSkinnedMesh&&o.skeleton)o.skeleton.update();
             box.expandByObject(o);
             o.castShadow=true;
             o.receiveShadow=true;
@@ -461,27 +467,26 @@ function loadPokemon3DModel(pokeId,isLeg,rig){
           }
         });
         if(box.isEmpty())box.setFromObject(model);
-        const size=box.getSize(new THREE.Vector3());
+        const rawMetrics={
+          size:box.getSize(new THREE.Vector3()),
+          center:box.getCenter(new THREE.Vector3()),
+          minY:box.min.y
+        };
         const cachedHm=getCachedHeightMeters(pokeId);
-        const initialTargetH=cachedHm!==null?getArenaTargetHeight(cachedHm):(isLeg?2.7:2.2);
-        applyModelHeightScale(model,size,initialTargetH);
+        const fallbackHm=isLeg?2.2:1.5;
+        applyModelScale(model,rawMetrics,cachedHm!==null?cachedHm:fallbackHm);
         clearGroup(rig.modelPivot);
         rig.modelPivot.add(model);
         rig.meshes=meshes;
         rig.modelLoadedId=pokeId;
         rig.modelPivot.visible=true;
         rig.spriteMesh.visible=false;
-        if(gltf.animations&&gltf.animations.length>0){
-          rig.mixer=new THREE.AnimationMixer(model);
-          rig.mixer.clipAction(gltf.animations[0]).play();
-        }
-        if(cachedHm===null){
-          heightPromise.then(hm=>{
-            if(rig.modelLoadedId===pokeId&&model.parent===rig.modelPivot){
-              applyModelHeightScale(model,size,getArenaTargetHeight(hm));
-            }
-          });
-        }
+        rig.mixer=mixer;
+        heightPromise.then(hm=>{
+          if(rig.modelLoadedId===pokeId&&model.parent===rig.modelPivot){
+            applyModelScale(model,rawMetrics,hm);
+          }
+        });
       },()=>{});
     }catch(e){}
   };
@@ -754,7 +759,7 @@ function render(a){
     }else{
       rig.spriteMesh.visible=true;
       rig.modelPivot.visible=false;
-      const th=getArenaTargetHeight(inst.heightMeters||(L?2.5:1.2));
+      const th=getArenaTargetHeight(inst.heightMeters||(L?2.2:1.5));
       const sz=th*1.35;
       const tex=getPokeTexture(inst.data);
       if(rig.spriteMat.map!==tex){rig.spriteMat.map=tex;rig.spriteMat.needsUpdate=true}
@@ -774,7 +779,7 @@ function render(a){
       rig.spriteMesh.rotation.z=tiltZ;
     }
 
-    const th=getArenaTargetHeight(inst.heightMeters||(L?2.5:1.2));
+    const th=getArenaTargetHeight(inst.heightMeters||(L?2.2:1.5));
     const hRatio=clamp(th/2.2,0.75,1.85);
     const sz=th*1.35;
 
